@@ -6,11 +6,14 @@ import { customersRouter } from "./customers/routes.js";
 import { errorHandler } from "./errors.js";
 import { ordersRouter } from "./orders/routes.js";
 import { productsRouter } from "./products/routes.js";
+import { statementRouter } from "./statement/routes.js";
 
 export interface AppDeps {
   prisma: PrismaClient;
   jwtSecret: string;
   setupCode: string | undefined;
+  /** Reloj; solo se inyecta en tests (estado de cuenta). */
+  now?: () => Date;
 }
 
 export function createApp(deps: AppDeps) {
@@ -21,6 +24,7 @@ export function createApp(deps: AppDeps) {
   // Todo lo que sigue exige Bearer (las rutas públicas están arriba).
   app.use(requireAuth(deps));
   app.use("/customers", customersRouter(deps.prisma));
+  app.use("/customers", statementRouter(deps.prisma, deps.now ?? (() => new Date())));
   app.use("/products", productsRouter(deps.prisma));
   app.use("/orders", ordersRouter(deps.prisma));
   app.use(errorHandler);

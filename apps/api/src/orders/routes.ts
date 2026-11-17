@@ -7,14 +7,14 @@ import { stockDelta } from "./stock.js";
 
 type Tx = Prisma.TransactionClient;
 
-const include = {
+export const orderInclude = {
   customer: { select: { name: true } },
   items: { include: { product: { select: { name: true } } }, orderBy: { id: "asc" } },
 } satisfies Prisma.OrderInclude;
-type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
+type Row = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 // Mapeo explícito; los totales se calculan aquí, nunca se guardan (P8). Decimal sale con la escala de la columna.
-const toOrder = (o: Row): Order => {
+export const toOrder = (o: Row): Order => {
   const lines = o.items.map((i) => lineTotal(i.kg, i.unitPrice));
   return {
     id: o.id,
@@ -80,7 +80,7 @@ const lineData = (items: OrderInput["items"]) => items.map(({ productId, kg, uni
 export function ordersRouter(prisma: PrismaClient): Router {
   const r = Router();
   const load = async (db: Tx | PrismaClient, id: number) => {
-    const row = await db.order.findUnique({ where: { id }, include });
+    const row = await db.order.findUnique({ where: { id }, include: orderInclude });
     if (!row) throw notFound("Orden");
     return toOrder(row);
   };
@@ -95,7 +95,7 @@ export function ordersRouter(prisma: PrismaClient): Router {
         ...((from || to) && { createdAt: { ...(from && { gte: new Date(from) }), ...(to && { lt: new Date(to) }) } }),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include,
+      include: orderInclude,
     });
     res.json(rows.map((o) => toSummary(toOrder(o))));
   });

@@ -4,7 +4,7 @@ import type { Customer as Row, PrismaClient } from "../generated/prisma/client.j
 import { orNotFound, parse, parseId } from "../errors.js";
 
 // Mapeo explícito: no se filtra deletedAt y las fechas salen en ISO.
-const toCustomer = (c: Row): Customer => ({
+export const toCustomer = (c: Row): Customer => ({
   id: c.id,
   name: c.name,
   phone: c.phone,

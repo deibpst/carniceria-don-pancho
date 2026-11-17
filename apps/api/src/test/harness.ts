@@ -21,9 +21,9 @@ export interface Res {
 }
 
 /** Levanta la API contra la BD de pruebas en un puerto libre. */
-export async function startTestApi(opts: { setupCode?: string | undefined } = { setupCode: SETUP_CODE }) {
+export async function startTestApi(opts: { setupCode?: string | undefined; now?: () => Date } = { setupCode: SETUP_CODE }) {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: TEST_DB_URL }) });
-  const server = createApp({ prisma, jwtSecret: JWT_SECRET, setupCode: opts.setupCode }).listen(0);
+  const server = createApp({ prisma, jwtSecret: JWT_SECRET, setupCode: opts.setupCode, ...(opts.now && { now: opts.now }) }).listen(0);
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 

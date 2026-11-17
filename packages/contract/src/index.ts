@@ -102,6 +102,7 @@ export const statement = z.object({
 });
 
 // ── Tipos inferidos ─────────────────────────────────────────────────────────
+export type Period = z.infer<typeof period>;
 export type Customer = z.infer<typeof customer>;
 export type Product = z.infer<typeof product>;
 export type Order = z.infer<typeof order>;
