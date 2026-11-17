@@ -30,7 +30,6 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next
     res.status(400).json({ code: "VALIDACION", message: "JSON inválido" });
   } else {
     console.error(err);
-    // El contrato (errorCode) no define código para 500: queda sin `code` hasta que el usuario decida.
-    res.status(500).json({ message: "Error interno" });
+    res.status(500).json({ code: "INTERNO", message: "Error interno" });
   }
 };

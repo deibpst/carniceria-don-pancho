@@ -23,6 +23,7 @@ export const errorCode = z.enum([
   "YA_CONFIGURADO", // 409 (setup con usuario ya creado)
   "ORDEN_CANCELADA", // 409
   "STOCK_INSUFICIENTE", // 409
+  "INTERNO", // 500 (error inesperado; sin detalles)
 ]);
 export const apiError = z.object({ code: errorCode, message: z.string(), details: z.unknown().optional() });
 export const stockShortage = z.object({ productId: id, requestedKg: decimalString, availableKg: decimalString });
