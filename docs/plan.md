@@ -5,15 +5,22 @@ estado actual de `apps/*`. Todo lo no decidido está en **§7 PENDIENTE**: el
 usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
 (mínimo código que funcione) y TDD en dinero, stock y periodos.
 
-## 0. Estado actual (verificado en el repo)
+## 0. Estado actual (verificado en el repo, 2026-11-17)
 
-- `apps/api`: Express 5 con `/health` y nada más. Sin Prisma, sin auth, sin tests.
-- `apps/web`: scaffold Vite + React 19 + TanStack Query instalado. Sin router,
-  sin tokens/tema, sin PWA, sin tests.
-- `prisma/schema.prisma`: 5 modelos (`Customer`, `Product`, `Order`,
-  `OrderItem`, `StockMovement`) + 3 enums. Sin migraciones, sin
-  `prisma.config.ts`, el `datasource` no tiene `url`.
-- Sin seed del catálogo (12 productos de `REQUIREMENTS.MD` §4).
+- **F0 hecho**: Prisma 7 con `prisma.config.ts`, migraciones `init` y
+  `add_user`, seed de los 12 productos, Postgres 17 en Docker, Vitest.
+- **F1 hecho**: contrato aprobado (`packages/contract`, P16) más `INTERNO` (P21).
+- **F2 en curso** (`apps/api`, Express 5): auth completo (`/auth/*`,
+  `requireAuth` global, `bun run auth:reset`) y CRUD de clientes. **Faltan**:
+  productos (con ajuste de stock y último precio), órdenes con stock, estado de
+  cuenta. 72 tests en verde (unitarios + integración contra Postgres).
+- `apps/web`: scaffold Vite + React 19 + TanStack Query. Sin router, sin
+  tokens/tema, sin PWA, sin tests (F3).
+- Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
+  pruebas `docker compose exec db createdb -U donpancho donpancho_test` y
+  `bun run test`. Los tests nunca tocan la BD de desarrollo.
+- `.env` (no versionado) necesita `DATABASE_URL`, `JWT_SECRET` y `SETUP_CODE`;
+  la API no arranca sin los dos primeros.
 
 ## 1. Orden de trabajo
 
@@ -166,8 +173,22 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P18 | Cambio y recuperación | Cambio de usuario/contraseña desde la app (`PATCH /auth/account`, pide la actual); olvido → script del desarrollador que borra el usuario y reabre el primer uso |
 | P19 | Política de contraseña | Largo mínimo **4 caracteres** (usuario, 2026-11-17). Se aplica en `setup` y en `newPassword`; el login no revalida el largo. Riesgo en §8 |
 | P20 | Tokens tras cambiar contraseña o resetear | Se **invalidan**: el token lleva una versión del usuario y el servidor la compara con la BD en cada petición (una lectura por petición). Cambiar contraseña/usuario o resetear incrementa la versión; el token nuevo se devuelve solo al dispositivo que cambió. Reemplaza lo decidido antes ("solo cambiar `JWT_SECRET`") para el caso de contraseña; `JWT_SECRET` sigue invalidando todo |
+| P21 | Error 500 | Delegado al desarrollador (2026-11-17): `INTERNO` (500) en `errorCode`, respuesta `{ code, message }` sin detalles. Antes el 500 no cumplía `apiError` |
+| P22 | JWT | HS256 con `node:crypto`, sin dependencia (elegido por el usuario, 2026-11-17). Header fijo (rechaza `alg: none`), payload `{ v }` con la versión, sin expiración |
 | P5 | PDF | Se genera en el **navegador** (razones abajo) |
 | P12 | Último precio | Último `unitPrice` del producto en **cualquier** orden (no por cliente). Usa el índice `[productId, orderId]`. Ignora órdenes `CANCELADA` (decidido) |
+
+### Propuesto por el desarrollador, sin confirmar por el usuario
+
+No están en `REQUIREMENTS.MD`; se implementaron lo más simple posible. El
+usuario los confirma o cambia.
+
+| # | Propuesta | Dónde |
+|---|---|---|
+| P23 | `GET /customers?q`: coincide en nombre (sin mayúsculas) **o** teléfono; orden por nombre ascendente | `apps/api/src/customers/routes.ts` |
+| P24 | `POST /customers` responde **201** (el plan solo fijaba 204 para `DELETE`) | idem |
+| P25 | `PATCH`/`DELETE` sobre cliente borrado o inexistente → 404 `NO_ENCONTRADO`; id no entero o fuera de rango de Int4 → 400 `VALIDACION` | idem, `errors.ts` |
+| P26 | Login con usuario inexistente igual paga el costo de scrypt (hash de relleno) para no filtrar por tiempo si el usuario existe | `apps/api/src/auth/routes.ts` |
 
 ### PENDIENTE
 
