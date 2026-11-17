@@ -5,8 +5,15 @@ import { z } from "zod";
 export const phone = z.string().regex(/^\d{10}$/, "Debe tener 10 dígitos");
 /** Decimal como string ("12.500"); nunca number, evita errores de flotante. */
 export const decimalString = z.string().regex(/^-?\d+(\.\d+)?$/, "Decimal inválido");
-/** Decimal > 0 (kg, precios en entradas). */
-const positiveDecimal = decimalString.refine((v) => Number(v) > 0, "Debe ser mayor a 0");
+/** Decimal de entrada que cabe en la columna de la BD: `int` dígitos enteros y `scale` decimales máximo (más no se redondea: se rechaza). */
+const fitting = (int: number, scale: number) =>
+  z.string().regex(new RegExp(`^-?\\d{1,${int}}(\\.\\d{1,${scale}})?$`), `Máximo ${int} enteros y ${scale} decimales`);
+/** kg: Decimal(10,3). Con signo (ajustes de stock). */
+const kgDecimal = fitting(7, 3);
+const positive = (v: string) => Number(v) > 0;
+/** kg y precios en entradas: > 0 y dentro de la columna (kg Decimal(10,3), precio Decimal(10,2)). */
+const positiveKg = kgDecimal.refine(positive, "Debe ser mayor a 0");
+const positivePrice = fitting(8, 2).refine(positive, "Debe ser mayor a 0");
 const id = z.number().int().positive();
 const isoDate = z.iso.datetime();
 
@@ -52,17 +59,17 @@ export const product = z.object({
   id, name: z.string(), category, price: decimalString, stockKg: decimalString,
   createdAt: isoDate, updatedAt: isoDate,
 });
-export const productCreate = z.object({ name: z.string().trim().min(1), category, price: positiveDecimal });
+export const productCreate = z.object({ name: z.string().trim().min(1), category, price: positivePrice });
 export const productUpdate = productCreate.partial().refine(notEmpty, "Sin campos a actualizar");
 export const productListQuery = z.object({ category: category.optional() });
 export const stockAdjustInput = z.object({
-  deltaKg: decimalString.refine((v) => Number(v) !== 0, "No puede ser 0"),
+  deltaKg: kgDecimal.refine((v) => Number(v) !== 0, "No puede ser 0"),
   note: z.string().optional(),
 });
 export const lastPrice = z.object({ unitPrice: decimalString, orderId: id, createdAt: isoDate }).nullable();
 
 // ── Órdenes ─────────────────────────────────────────────────────────────────
-export const orderItemInput = z.object({ productId: id, kg: positiveDecimal, unitPrice: positiveDecimal });
+export const orderItemInput = z.object({ productId: id, kg: positiveKg, unitPrice: positivePrice });
 export const orderInput = z.object({
   customerId: id,
   concept: z.string().trim().min(1),
