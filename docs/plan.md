@@ -73,7 +73,7 @@ Reglas transversales:
 | `GET /auth/status` | — | `{ configured: boolean }` (el front decide: pantalla de primer uso o login) |
 | `POST /auth/setup` | `{ setupCode, user, password }` | `{ token }` / 403 `CODIGO_INVALIDO` / 409 `YA_CONFIGURADO` |
 | `POST /auth/login` | `{ user, password }` | `{ token }` / 401 |
-| `PATCH /auth/account` | `{ currentPassword, user?, newPassword? }` (al menos uno) | `{ token }` / 401 si `currentPassword` falla |
+| `PATCH /auth/account` | `{ currentPassword, user?, newPassword? }` (al menos uno) | `{ token }` / 403 `CONTRASENA_INCORRECTA` si `currentPassword` falla (P40) |
 | `GET /customers` | `?q` | `Customer[]` |
 | `POST /customers` | `{ name, phone }` (phone: 10 dígitos) | `Customer` |
 | `PATCH /customers/:id` | parcial | `Customer` |
@@ -140,7 +140,7 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
   `try/catch`; un solo `ThemeToggle` (sol/luna, `aria-label` dinámico).
 - **Datos**: un módulo `api/` con hooks TanStack Query (`useCustomers`,
   `useOrders`, mutaciones). Cero `fetch` en componentes. Token en
-  `localStorage`; 401 → logout.
+  `localStorage`; `NO_AUTENTICADO` en rutas protegidas → logout (no en `/auth/login`).
 - **Skeletons**: cada pantalla con su skeleton de mismo padding/márgenes; sin
   spinners.
 - **Modo PC/Móvil**: un único `useCanEdit()`; los componentes de edición no se
@@ -218,10 +218,10 @@ Correcciones de la revisión de código (2026-11-17):
 | # | Propuesta | Dónde |
 |---|---|---|
 | P39 | Errores 4xx de los middlewares (cuerpo > 100 kb → 413, charset no soportado → 415, JSON inválido) se responden **400 `VALIDACION`**, no 500; el contrato solo tiene ese código para 400. `parseId` solo acepta enteros canónicos (`/^[1-9]\d*$/`). `PUT /orders/:id` valida el cliente solo si cambia (un cliente borrado después no impide corregir sus órdenes) | `errors.ts`, `orders/routes.ts` |
+| P40 | `PATCH /auth/account` con `currentPassword` errónea → **403 `CONTRASENA_INCORRECTA`** (código nuevo en el contrato). Decidido por el usuario (2026-11-17) entre código nuevo, 400 `VALIDACION` con `details` y resolverlo en la web. Con 401 `NO_AUTENTICADO` la web cerraría la sesión; ahora hace logout solo con `NO_AUTENTICADO` y muestra el error en el campo con el nuevo. El login incorrecto sigue siendo 401 | `auth/routes.ts`, contrato |
 
 Hallazgos de la revisión **sin resolver** (requieren decisión o son de fases posteriores):
 
-- `PATCH /auth/account` con `currentPassword` incorrecta responde `NO_AUTENTICADO`; la web lo trataría como sesión inválida y cerraría la sesión. Pendiente: código aparte en el contrato o distinguirlo en el front.
 - `GET /orders` sin paginar ni límite de fechas (trae todas las líneas para calcular totales).
 - Despliegue (F6): `build` no corre `prisma generate` (el cliente está en `.gitignore`) y `tsc` emite los tests en `dist`; versión de Node de Render sin verificar.
 
