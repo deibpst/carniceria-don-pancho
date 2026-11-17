@@ -173,7 +173,7 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P17 | Creación del usuario | El dueño crea su usuario y contraseña en pantalla de primer uso, con código `SETUP_CODE` (env). Reemplaza "usuario y hash en variables de entorno" (REQUIREMENTS.MD actualizado) |
 | P18 | Cambio y recuperación | Cambio de usuario/contraseña desde la app (`PATCH /auth/account`, pide la actual); olvido → script del desarrollador que borra el usuario y reabre el primer uso |
 | P19 | Política de contraseña | Largo mínimo **4 caracteres** (usuario, 2026-11-17). Se aplica en `setup` y en `newPassword`; el login no revalida el largo. Riesgo en §8 |
-| P20 | Tokens tras cambiar contraseña o resetear | Se **invalidan**: el token lleva una versión del usuario y el servidor la compara con la BD en cada petición (una lectura por petición). Cambiar contraseña/usuario o resetear incrementa la versión; el token nuevo se devuelve solo al dispositivo que cambió. Reemplaza lo decidido antes ("solo cambiar `JWT_SECRET`") para el caso de contraseña; `JWT_SECRET` sigue invalidando todo |
+| P20 | Tokens tras cambiar contraseña o resetear | Se **invalidan**: el token lleva una versión del usuario y el servidor la compara con la BD en cada petición (una lectura por petición). Cambiar contraseña/usuario o resetear incrementa la versión; el token nuevo se devuelve solo al dispositivo que cambió. Reemplaza lo decidido antes ("solo cambiar `JWT_SECRET`") para el caso de contraseña; `JWT_SECRET` sigue invalidando todo. Tras la revisión (2026-11-17): `setup` inicia `tokenVersion` en un entero aleatorio (< 2^30), porque con 0 fijo un token anterior revalidaba al borrar y recrear la cuenta (`auth:reset`) |
 | P21 | Error 500 | Delegado al desarrollador (2026-11-17): `INTERNO` (500) en `errorCode`, respuesta `{ code, message }` sin detalles. Antes el 500 no cumplía `apiError` |
 | P22 | JWT | HS256 con `node:crypto`, sin dependencia (elegido por el usuario, 2026-11-17). Header fijo (rechaza `alg: none`), payload `{ v }` con la versión, sin expiración |
 | P30 | Escala y dígitos de entrada | Decidido por el usuario (2026-11-17, opción a): kg ≤ 7 enteros y 3 decimales; precios ≤ 8 enteros y 2 decimales; más → 400 `VALIDACION` (antes se redondeaba en silencio o daba 500). Aplica a `price`, `deltaKg` y, en órdenes, `kg` y `unitPrice` (`packages/contract`). La salida no cambia |
@@ -212,6 +212,18 @@ Estado de cuenta (`apps/api/src/statement/`):
 | # | Propuesta | Dónde |
 |---|---|---|
 | P38 | Periodo = calendario completo (zona `America/Mexico_City`, base de zonas del runtime, no −6 fijo) que contiene el día de la petición, según `REQUIREMENTS.MD` ("el que contiene el día en que se presiona exportar"); `from` incluido, `to` excluido = inicio del periodo siguiente. El reloj es el del servidor (`AppDeps.now` solo en tests). Órdenes `ACTIVA` en orden cronológico; `total` = suma de totales de orden (P8). Cliente borrado o inexistente → 404 (como P25); `period` ausente o inválido → 400 | `statement/` |
+
+Correcciones de la revisión de código (2026-11-17):
+
+| # | Propuesta | Dónde |
+|---|---|---|
+| P39 | Errores 4xx de los middlewares (cuerpo > 100 kb → 413, charset no soportado → 415, JSON inválido) se responden **400 `VALIDACION`**, no 500; el contrato solo tiene ese código para 400. `parseId` solo acepta enteros canónicos (`/^[1-9]\d*$/`). `PUT /orders/:id` valida el cliente solo si cambia (un cliente borrado después no impide corregir sus órdenes) | `errors.ts`, `orders/routes.ts` |
+
+Hallazgos de la revisión **sin resolver** (requieren decisión o son de fases posteriores):
+
+- `PATCH /auth/account` con `currentPassword` incorrecta responde `NO_AUTENTICADO`; la web lo trataría como sesión inválida y cerraría la sesión. Pendiente: código aparte en el contrato o distinguirlo en el front.
+- `GET /orders` sin paginar ni límite de fechas (trae todas las líneas para calcular totales).
+- Despliegue (F6): `build` no corre `prisma generate` (el cliente está en `.gitignore`) y `tsc` emite los tests en `dist`; versión de Node de Render sin verificar.
 
 ### PENDIENTE
 
