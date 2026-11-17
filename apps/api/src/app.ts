@@ -4,6 +4,7 @@ import { requireAuth } from "./auth/middleware.js";
 import { authRouter } from "./auth/routes.js";
 import { customersRouter } from "./customers/routes.js";
 import { errorHandler } from "./errors.js";
+import { productsRouter } from "./products/routes.js";
 
 export interface AppDeps {
   prisma: PrismaClient;
@@ -19,6 +20,7 @@ export function createApp(deps: AppDeps) {
   // Todo lo que sigue exige Bearer (las rutas públicas están arriba).
   app.use(requireAuth(deps));
   app.use("/customers", customersRouter(deps.prisma));
+  app.use("/products", productsRouter(deps.prisma));
   app.use(errorHandler);
   return app;
 }
