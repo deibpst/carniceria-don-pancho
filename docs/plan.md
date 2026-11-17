@@ -10,11 +10,11 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
 - **F0 hecho**: Prisma 7 con `prisma.config.ts`, migraciones `init` y
   `add_user`, seed de los 12 productos, Postgres 17 en Docker, Vitest.
 - **F1 hecho**: contrato aprobado (`packages/contract`, P16) más `INTERNO` (P21).
-- **F2 en curso** (`apps/api`, Express 5): auth completo (`/auth/*`,
+- **F2 hecho** (`apps/api`, Express 5): auth completo (`/auth/*`,
   `requireAuth` global, `bun run auth:reset`), CRUD de clientes y productos
   (con ajuste de stock y último precio), órdenes con stock (`/orders`: listar,
-  ver, crear, editar con diff, cancelar). **Falta**: estado de cuenta
-  (`GET /customers/:id/statement`, depende de `rangeFor`, §5). 166 tests en
+  ver, crear, editar con diff, cancelar) y estado de cuenta
+  (`GET /customers/:id/statement`, con `rangeFor` en `statement/range.ts`). 189 tests en
   verde (unitarios + integración contra Postgres).
 - `apps/web`: scaffold Vite + React 19 + TanStack Query. Sin router, sin
   tokens/tema, sin PWA, sin tests (F3).
@@ -206,6 +206,12 @@ usuario los confirma o cambia.
 | P32 | Cliente o producto inexistente/borrado (cliente) en el cuerpo → 404 `NO_ENCONTRADO` (con `details.productIds` si son productos). Ya no hay productos borrados (P37), así que no hay caso especial al editar | idem |
 | P35 | Cancelar una orden ya cancelada → 200 con la orden, sin tocar stock (idempotente, §4) | idem |
 | P36 | Sin carreras sin `SELECT FOR UPDATE` ni `Serializable`: el `UPDATE … increment` bloquea la fila y devuelve el stock resultante (se chequea ahí), productos en orden de id (sin deadlocks), y `updateMany` condicionado a `ACTIVA` serializa editar/cancelar. Probado con peticiones paralelas. Opciones por defecto de la transacción (`maxWait` 2000 / `timeout` 5000 ms), sin reintentos | idem |
+
+Estado de cuenta (`apps/api/src/statement/`):
+
+| # | Propuesta | Dónde |
+|---|---|---|
+| P38 | Periodo = calendario completo (zona `America/Mexico_City`, base de zonas del runtime, no −6 fijo) que contiene el día de la petición, según `REQUIREMENTS.MD` ("el que contiene el día en que se presiona exportar"); `from` incluido, `to` excluido = inicio del periodo siguiente. El reloj es el del servidor (`AppDeps.now` solo en tests). Órdenes `ACTIVA` en orden cronológico; `total` = suma de totales de orden (P8). Cliente borrado o inexistente → 404 (como P25); `period` ausente o inválido → 400 | `statement/` |
 
 ### PENDIENTE
 
