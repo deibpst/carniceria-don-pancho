@@ -9,7 +9,7 @@ import {
 import type { Product as Row, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
 
-// Mapeo explícito: no se filtra deletedAt; Decimal sale como string con la escala de la columna (2 y 3).
+// Mapeo explícito; Decimal sale como string con la escala de la columna (2 y 3).
 const toProduct = (p: Row): Product => ({
   id: p.id,
   name: p.name,
@@ -27,7 +27,7 @@ export function productsRouter(prisma: PrismaClient): Router {
   r.get("/", async (req, res) => {
     const { category } = parse(productListQuery, req.query);
     const rows = await prisma.product.findMany({
-      where: { deletedAt: null, ...(category && { category }) },
+      where: category ? { category } : {},
       orderBy: [{ category: "asc" }, { name: "asc" }],
     });
     res.json(rows.map(toProduct));
@@ -38,22 +38,16 @@ export function productsRouter(prisma: PrismaClient): Router {
     res.status(201).json(toProduct(row));
   });
 
-  // `deletedAt: null` en el where: un producto borrado responde 404 (P2025).
+  // Id inexistente → P2025 → 404.
   r.patch("/:id", async (req, res) => {
-    const where = { id: parseId(req.params.id), deletedAt: null };
+    const where = { id: parseId(req.params.id) };
     const data = parse(productUpdate, req.body);
     res.json(toProduct(await orNotFound(prisma.product.update({ where, data }))));
   });
 
-  r.delete("/:id", async (req, res) => {
-    const where = { id: parseId(req.params.id), deletedAt: null };
-    await orNotFound(prisma.product.update({ where, data: { deletedAt: new Date() } }));
-    res.status(204).end();
-  });
-
   // Un solo UPDATE con escritura anidada: stock (incremento atómico en BD) y bitácora van juntos o no van.
   r.post("/:id/stock-adjust", async (req, res) => {
-    const where = { id: parseId(req.params.id), deletedAt: null };
+    const where = { id: parseId(req.params.id) };
     const { deltaKg, note } = parse(stockAdjustInput, req.body);
     const data = {
       stockKg: { increment: deltaKg },
@@ -65,7 +59,7 @@ export function productsRouter(prisma: PrismaClient): Router {
   // Último precio en cualquier orden ACTIVA (P12). Una consulta: existencia del producto + línea más reciente.
   r.get("/:id/last-price", async (req, res) => {
     const row = await prisma.product.findFirst({
-      where: { id: parseId(req.params.id), deletedAt: null },
+      where: { id: parseId(req.params.id) },
       select: {
         orderItems: {
           where: { order: { status: "ACTIVA" } },

@@ -31,7 +31,7 @@ async function make(name: string, category = "RES_CARNE", price = "100") {
 const names = (r: { body: unknown }) => (r.body as unknown as { name: string }[]).map((p) => p.name);
 const stockOf = async (id: number) => (await api.prisma.product.findUniqueOrThrow({ where: { id } })).stockKg.toFixed(3);
 
-/** Orden directa en BD (las rutas de órdenes aún no existen): una línea por entrada [productId, unitPrice]. */
+/** Orden directa en BD (sin pasar por /orders, no mueve stock): una línea por entrada [productId, unitPrice]. */
 async function seedOrder(lines: [number, string][], status: "ACTIVA" | "CANCELADA" = "ACTIVA") {
   const c = await api.prisma.customer.create({ data: { name: "Ana", phone: "5512345678" } });
   return api.prisma.order.create({
@@ -51,7 +51,6 @@ describe("auth", () => {
       ["GET", "/products", undefined],
       ["POST", "/products", { name: "x", category: "POLLO", price: "1" }],
       ["PATCH", `/products/${id}`, { name: "x" }],
-      ["DELETE", `/products/${id}`, undefined],
       ["POST", `/products/${id}/stock-adjust`, { deltaKg: "1" }],
       ["GET", `/products/${id}/last-price`, undefined],
     ] as const) {
@@ -89,13 +88,11 @@ describe("POST /products", () => {
 });
 
 describe("GET /products", () => {
-  it("agrupa por categoría (orden del enum) y luego por nombre; excluye borrados", async () => {
+  it("agrupa por categoría (orden del enum) y luego por nombre", async () => {
     await make("Pollo", "POLLO");
     await make("Menudo", "RES_VISCERAS");
     await make("Cuarto B", "RES_CARNE");
     await make("Cuarto A", "RES_CARNE");
-    const borrado = await make("Chorizo", "EMBUTIDOS");
-    await api.call("DELETE", `/products/${borrado}`, undefined, token);
     expect(names(await list())).toEqual(["Cuarto A", "Cuarto B", "Menudo", "Pollo"]);
   });
 
@@ -140,44 +137,16 @@ describe("PATCH /products/:id", () => {
     expect(await api.prisma.product.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: "Lomo" });
   });
 
-  it("inexistente o borrado → 404 NO_ENCONTRADO", async () => {
-    const id = await make("Lomo");
-    await api.call("DELETE", `/products/${id}`, undefined, token);
-    for (const target of [id, 999999]) {
-      const r = await api.call("PATCH", `/products/${target}`, { name: "x" }, token);
-      expect(r.status).toBe(404);
-      expect(r.body.code).toBe("NO_ENCONTRADO");
-    }
+  it("inexistente → 404 NO_ENCONTRADO", async () => {
+    const r = await api.call("PATCH", "/products/999999", { name: "x" }, token);
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe("NO_ENCONTRADO");
   });
 
   it.each(["abc", "0", "-1", "1.5", "99999999999"])("id inválido %j → 400 VALIDACION", async (bad) => {
     const r = await api.call("PATCH", `/products/${bad}`, { name: "x" }, token);
     expect(r.status).toBe(400);
     expect(r.body.code).toBe("VALIDACION");
-  });
-});
-
-describe("DELETE /products/:id", () => {
-  it("204 sin cuerpo, soft delete: la fila queda con deletedAt", async () => {
-    const id = await make("Lomo");
-    const r = await api.call("DELETE", `/products/${id}`, undefined, token);
-    expect(r.status).toBe(204);
-    expect(r.body).toEqual({});
-    expect((await api.prisma.product.findUniqueOrThrow({ where: { id } })).deletedAt).not.toBeNull();
-  });
-
-  it("no rompe órdenes viejas: la línea sigue apuntando al producto borrado", async () => {
-    const id = await make("Lomo");
-    const o = await seedOrder([[id, "100"]]);
-    await api.call("DELETE", `/products/${id}`, undefined, token);
-    expect(await api.prisma.orderItem.count({ where: { orderId: o.id, productId: id } })).toBe(1);
-  });
-
-  it("borrar dos veces o un id inexistente → 404", async () => {
-    const id = await make("Lomo");
-    await api.call("DELETE", `/products/${id}`, undefined, token);
-    expect((await api.call("DELETE", `/products/${id}`, undefined, token)).status).toBe(404);
-    expect((await api.call("DELETE", "/products/999999", undefined, token)).status).toBe(404);
   });
 });
 
@@ -226,14 +195,10 @@ describe("POST /products/:id/stock-adjust", () => {
     expect(await api.prisma.stockMovement.count()).toBe(0);
   });
 
-  it("producto inexistente o borrado → 404 y sin bitácora", async () => {
-    const id = await make("Lomo");
-    await api.call("DELETE", `/products/${id}`, undefined, token);
-    for (const target of [id, 999999]) {
-      const r = await adjust(target, { deltaKg: "1" });
-      expect(r.status).toBe(404);
-      expect(r.body.code).toBe("NO_ENCONTRADO");
-    }
+  it("producto inexistente → 404 y sin bitácora", async () => {
+    const r = await adjust(999999, { deltaKg: "1" });
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe("NO_ENCONTRADO");
     expect(await api.prisma.stockMovement.count()).toBe(0);
   });
 
@@ -275,14 +240,10 @@ describe("GET /products/:id/last-price", () => {
     expect((await lastPriceOf(id)).body).toBeNull();
   });
 
-  it("producto inexistente o borrado → 404; id inválido → 400", async () => {
-    const id = await make("Lomo");
-    await api.call("DELETE", `/products/${id}`, undefined, token);
-    for (const target of [id, 999999]) {
-      const r = await lastPriceOf(target);
-      expect(r.status).toBe(404);
-      expect(r.body.code).toBe("NO_ENCONTRADO");
-    }
+  it("producto inexistente → 404; id inválido → 400", async () => {
+    const r = await lastPriceOf(999999);
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe("NO_ENCONTRADO");
     expect((await lastPriceOf("abc" as unknown as number)).status).toBe(400);
   });
 });

@@ -57,14 +57,13 @@ model Product {
   category  Category
   price     Decimal   @db.Decimal(10, 2) // $ por kg, precio vigente
   stockKg   Decimal   @default(0) @db.Decimal(10, 3) // puede ser negativo: se advierte, no se bloquea
-  deletedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   orderItems     OrderItem[]
   stockMovements StockMovement[]
 
-  @@index([category, deletedAt])
+  @@index([category])
 }
 
 model Order {
