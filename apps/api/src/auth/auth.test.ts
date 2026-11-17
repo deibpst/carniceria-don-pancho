@@ -34,7 +34,17 @@ describe("POST /auth/setup", () => {
     const u = await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } });
     expect(u.username).toBe("don");
     expect(u.passwordHash).not.toContain("clave1234");
-    expect(u.tokenVersion).toBe(0);
+    expect(Number.isInteger(u.tokenVersion)).toBe(true);
+  });
+
+  it("tras borrar al usuario (auth:reset) y crear otro, un token anterior ya no vale", async () => {
+    const old = await setup();
+    await api.prisma.user.deleteMany(); // lo que hace `bun run auth:reset`
+    const fresh = await setup();
+    expect((await api.call("GET", "/customers", undefined, fresh)).status).toBe(200);
+    const r = await api.call("GET", "/customers", undefined, old);
+    expect(r.status).toBe(401);
+    expect(r.body.code).toBe("NO_AUTENTICADO");
   });
 
   it("código incorrecto → 403 CODIGO_INVALIDO y no crea usuario", async () => {
@@ -122,9 +132,10 @@ describe("POST /auth/login", () => {
 describe("PATCH /auth/account", () => {
   it("currentPassword incorrecta → 401 y no cambia nada", async () => {
     const token = await setup();
+    const before = (await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion;
     const r = await api.call("PATCH", "/auth/account", { currentPassword: "mala", newPassword: "nueva1234" }, token);
     expect(r.status).toBe(401);
-    expect((await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion).toBe(0);
+    expect((await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion).toBe(before);
     expect((await api.call("POST", "/auth/login", { user: "don", password: "clave1234" })).status).toBe(200);
   });
 
@@ -142,10 +153,11 @@ describe("PATCH /auth/account", () => {
 
   it("cambia contraseña: token nuevo vale, el anterior deja de valer (tokenVersion), login con la nueva", async () => {
     const old = await setup();
+    const before = (await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion;
     const r = await api.call("PATCH", "/auth/account", { currentPassword: "clave1234", newPassword: "nueva1234" }, old);
     expect(r.status).toBe(200);
     const fresh = r.body.token!;
-    expect((await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion).toBe(1);
+    expect((await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion).toBe(before + 1);
     // old falla, fresh pasa (se prueba con una ruta protegida)
     const probe = (t: string) => api.call("PATCH", "/auth/account", { currentPassword: "nueva1234", user: "don" }, t);
     expect((await probe(old)).status).toBe(401);

@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { accountUpdate, loginInput, setupInput } from "@don-pancho/contract";
 import { Prisma, type User } from "../generated/prisma/client.js";
@@ -7,7 +8,7 @@ import { hashPassword, verifyPassword } from "./password.js";
 import { checkSetupCode } from "./setupCode.js";
 import { signToken } from "./token.js";
 
-const BAD_LOGIN = new HttpError(401, "NO_AUTENTICADO", "Usuario o contraseña incorrectos");
+const badLogin = () => new HttpError(401, "NO_AUTENTICADO", "Usuario o contraseña incorrectos");
 // Hash de relleno: login con usuario inexistente igual paga el costo de scrypt (no filtra si el usuario existe por tiempo).
 const dummyHash = hashPassword("relleno");
 
@@ -27,7 +28,10 @@ export function authRouter(deps: AuthDeps & { setupCode: string | undefined }): 
     const passwordHash = await hashPassword(input.password);
     try {
       // id por defecto = 1: si dos setups llegan a la vez, la PK hace fallar al segundo (P2002).
-      const user = await prisma.user.create({ data: { username: input.user, passwordHash } });
+      // tokenVersion inicial aleatorio: tras `auth:reset` (se borra la fila) los tokens de la cuenta anterior no vuelven a valer.
+      // Tope 2^30 deja margen para los incrementos (Int4).
+      const tokenVersion = randomInt(2 ** 30);
+      const user = await prisma.user.create({ data: { username: input.user, passwordHash, tokenVersion } });
       res.json({ token: signToken(user.tokenVersion, jwtSecret) });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw alreadyConfigured();
@@ -39,14 +43,14 @@ export function authRouter(deps: AuthDeps & { setupCode: string | undefined }): 
     const input = parse(loginInput, req.body);
     const user = await prisma.user.findUnique({ where: { username: input.user } });
     const ok = await verifyPassword(input.password, user?.passwordHash ?? (await dummyHash));
-    if (!user || !ok) throw BAD_LOGIN;
+    if (!user || !ok) throw badLogin();
     res.json({ token: signToken(user.tokenVersion, jwtSecret) });
   });
 
   r.patch("/account", requireAuth(deps), async (req, res) => {
     const input = parse(accountUpdate, req.body);
     const current = res.locals.user as User;
-    if (!(await verifyPassword(input.currentPassword, current.passwordHash))) throw BAD_LOGIN;
+    if (!(await verifyPassword(input.currentPassword, current.passwordHash))) throw badLogin();
     const updated = await prisma.user.update({
       where: { id: 1 },
       data: {
