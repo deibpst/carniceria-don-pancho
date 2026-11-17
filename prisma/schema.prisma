@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../apps/api/src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Category {
+  RES_CARNE
+  RES_VISCERAS
+  PUERCO
+  POLLO
+  EMBUTIDOS
+}
+
+enum OrderStatus {
+  ACTIVA
+  CANCELADA
+}
+
+enum StockReason {
+  AJUSTE_MANUAL
+  ORDEN
+  ORDEN_EDITADA
+  ORDEN_CANCELADA
+}
+
+// Único usuario (dueño). id fijo en 1: la PK impide un segundo usuario aunque dos
+// setups lleguen a la vez. tokenVersion invalida JWT al cambiar credenciales.
+model User {
+  id           Int      @id @default(1)
+  username     String   @unique
+  passwordHash String // scrypt: "<salt hex>:<hash hex>"
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Cliente de la carnicería. Soft delete: órdenes y PDFs viejos siguen válidos.
+model Customer {
+  id        Int       @id @default(autoincrement())
+  name      String
+  phone     String // 10 dígitos, sin código de país; la app antepone +52 para WhatsApp Web
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  orders    Order[]
+
+  @@index([deletedAt])
+}
+
+model Product {
+  id        Int       @id @default(autoincrement())
+  name      String
+  category  Category
+  price     Decimal   @db.Decimal(10, 2) // $ por kg, precio vigente
+  stockKg   Decimal   @default(0) @db.Decimal(10, 3) // puede ser negativo: se advierte, no se bloquea
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+
+  @@index([category, deletedAt])
+}
+
+model Order {
+  id         Int         @id @default(autoincrement())
+  customerId Int
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  concept    String
+  status     OrderStatus @default(ACTIVA)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  items          OrderItem[]
+  stockMovements StockMovement[]
+
+  // estado de cuenta: órdenes ACTIVA de un cliente en un rango de fechas
+  @@index([customerId, status, createdAt])
+}
+
+// Precio usado queda congelado aquí (historial de precios).
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  kg        Decimal @db.Decimal(10, 3)
+  unitPrice Decimal @db.Decimal(10, 2) // $ por kg al momento de la orden
+
+  @@index([orderId])
+  @@index([productId, orderId]) // buscar último precio usado del producto
+}
+
+// Bitácora: delta con signo (negativo = sale stock).
+model StockMovement {
+  id        Int         @id @default(autoincrement())
+  productId Int
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  orderId   Int?
+  order     Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  deltaKg   Decimal     @db.Decimal(10, 3)
+  reason    StockReason
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([productId, createdAt])
+}
