@@ -1,0 +1,102 @@
+import { z } from "zod";
+
+// ── Primitivas ──────────────────────────────────────────────────────────────
+/** Teléfono: 10 dígitos, sin código de país (la app antepone +52 para WhatsApp). */
+export const phone = z.string().regex(/^\d{10}$/, "Debe tener 10 dígitos");
+/** Decimal como string ("12.500"); nunca number, evita errores de flotante. */
+export const decimalString = z.string().regex(/^-?\d+(\.\d+)?$/, "Decimal inválido");
+/** Decimal > 0 (kg, precios en entradas). */
+const positiveDecimal = decimalString.refine((v) => Number(v) > 0, "Debe ser mayor a 0");
+const id = z.number().int().positive();
+const isoDate = z.iso.datetime();
+
+export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS"]);
+export const orderStatus = z.enum(["ACTIVA", "CANCELADA"]);
+export const period = z.enum(["week", "fortnight", "month", "year"]);
+
+// ── Errores ─────────────────────────────────────────────────────────────────
+export const errorCode = z.enum([
+  "VALIDACION", // 400
+  "NO_AUTENTICADO", // 401
+  "NO_ENCONTRADO", // 404
+  "CODIGO_INVALIDO", // 403 (setup)
+  "YA_CONFIGURADO", // 409 (setup con usuario ya creado)
+  "ORDEN_CANCELADA", // 409
+  "STOCK_INSUFICIENTE", // 409
+]);
+export const apiError = z.object({ code: errorCode, message: z.string(), details: z.unknown().optional() });
+export const stockShortage = z.object({ productId: id, requestedKg: decimalString, availableKg: decimalString });
+export const stockError = apiError.extend({ code: z.literal("STOCK_INSUFICIENTE"), details: z.array(stockShortage) });
+
+// ── Auth ────────────────────────────────────────────────────────────────────
+// P19: largo mínimo 4 (solo al crear/cambiar; el login no revalida).
+const password = z.string().min(4, "Mínimo 4 caracteres");
+export const authStatus = z.object({ configured: z.boolean() });
+export const setupInput = z.object({ setupCode: z.string().min(1), user: z.string().trim().min(1), password });
+export const loginInput = z.object({ user: z.string().min(1), password: z.string().min(1) });
+export const accountUpdate = z
+  .object({ currentPassword: z.string().min(1), user: z.string().trim().min(1).optional(), newPassword: password.optional() })
+  .refine((o) => o.user !== undefined || o.newPassword !== undefined, "Sin campos a actualizar");
+export const authToken = z.object({ token: z.string() }); // salida de setup, login y account
+
+// ── Clientes ────────────────────────────────────────────────────────────────
+export const customer = z.object({ id, name: z.string(), phone, createdAt: isoDate, updatedAt: isoDate });
+export const customerCreate = z.object({ name: z.string().trim().min(1), phone });
+const notEmpty = (o: object) => Object.keys(o).length > 0; // PATCH vacío → 400
+export const customerUpdate = customerCreate.partial().refine(notEmpty, "Sin campos a actualizar");
+export const customerListQuery = z.object({ q: z.string().optional() });
+
+// ── Productos ───────────────────────────────────────────────────────────────
+export const product = z.object({
+  id, name: z.string(), category, price: decimalString, stockKg: decimalString,
+  createdAt: isoDate, updatedAt: isoDate,
+});
+export const productCreate = z.object({ name: z.string().trim().min(1), category, price: positiveDecimal });
+export const productUpdate = productCreate.partial().refine(notEmpty, "Sin campos a actualizar");
+export const productListQuery = z.object({ category: category.optional() });
+export const stockAdjustInput = z.object({
+  deltaKg: decimalString.refine((v) => Number(v) !== 0, "No puede ser 0"),
+  note: z.string().optional(),
+});
+export const lastPrice = z.object({ unitPrice: decimalString, orderId: id, createdAt: isoDate }).nullable();
+
+// ── Órdenes ─────────────────────────────────────────────────────────────────
+export const orderItemInput = z.object({ productId: id, kg: positiveDecimal, unitPrice: positiveDecimal });
+export const orderInput = z.object({
+  customerId: id,
+  concept: z.string().trim().min(1),
+  items: z.array(orderItemInput).min(1),
+  confirmOverstock: z.boolean().optional(),
+});
+/** Total de línea = kg × unitPrice truncado a 2 decimales (P8); calculado en servidor. */
+export const orderItem = orderItemInput.extend({ id, productName: z.string(), lineTotal: decimalString });
+export const order = z.object({
+  id, customerId: id, customerName: z.string(), concept: z.string(), status: orderStatus,
+  total: decimalString, items: z.array(orderItem), createdAt: isoDate, updatedAt: isoDate,
+});
+/** Listado: igual que `order` pero sin `items`. */
+export const orderSummary = order.omit({ items: true });
+/** `from`/`to` filtran por `createdAt`: from incluido, to excluido (P15). */
+export const orderListQuery = z.object({
+  customerId: z.coerce.number().int().positive().optional(),
+  status: orderStatus.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+});
+
+// ── Estado de cuenta ────────────────────────────────────────────────────────
+export const statementQuery = z.object({ period });
+export const statement = z.object({
+  customer: customer,
+  range: z.object({ from: isoDate, to: isoDate }), // from incluido, to excluido (inicio del día siguiente, CDMX→UTC)
+  orders: z.array(order), // solo ACTIVA
+  total: decimalString,
+});
+
+// ── Tipos inferidos ─────────────────────────────────────────────────────────
+export type Customer = z.infer<typeof customer>;
+export type Product = z.infer<typeof product>;
+export type Order = z.infer<typeof order>;
+export type OrderInput = z.infer<typeof orderInput>;
+export type Statement = z.infer<typeof statement>;
+export type ApiError = z.infer<typeof apiError>;
