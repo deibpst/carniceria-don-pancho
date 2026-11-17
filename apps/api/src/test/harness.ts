@@ -37,9 +37,17 @@ export async function startTestApi(opts: { setupCode?: string | undefined } = { 
     return { status: res.status, body: text ? JSON.parse(text) : {} };
   }
 
+  /** Deja un único usuario dueño y devuelve su token (para rutas protegidas). */
+  async function ownerToken(): Promise<string> {
+    await prisma.user.deleteMany();
+    const r = await call("POST", "/auth/setup", { setupCode: SETUP_CODE, user: "don", password: "clave1234" });
+    return r.body.token!;
+  }
+
   return {
     prisma,
     call,
+    ownerToken,
     async close() {
       await new Promise((r) => server.close(r));
       await prisma.$disconnect();

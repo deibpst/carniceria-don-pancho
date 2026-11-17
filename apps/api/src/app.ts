@@ -1,6 +1,8 @@
 import express from "express";
 import type { PrismaClient } from "./generated/prisma/client.js";
+import { requireAuth } from "./auth/middleware.js";
 import { authRouter } from "./auth/routes.js";
+import { customersRouter } from "./customers/routes.js";
 import { errorHandler } from "./errors.js";
 
 export interface AppDeps {
@@ -14,7 +16,9 @@ export function createApp(deps: AppDeps) {
   app.use(express.json());
   app.get("/health", (_req, res) => res.json({ ok: true }));
   app.use("/auth", authRouter(deps));
-  // Rutas siguientes: `app.use(requireAuth(deps))` antes de montarlas (todas exigen Bearer).
+  // Todo lo que sigue exige Bearer (las rutas públicas están arriba).
+  app.use(requireAuth(deps));
+  app.use("/customers", customersRouter(deps.prisma));
   app.use(errorHandler);
   return app;
 }
