@@ -1,0 +1,209 @@
+# Plan de implementación (BORRADOR)
+
+Fuentes: `REQUIREMENTS.MD`, `docs/standards.md`, `prisma/schema.prisma`,
+estado actual de `apps/*`. Todo lo no decidido está en **§7 PENDIENTE**: el
+usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
+(mínimo código que funcione) y TDD en dinero, stock y periodos.
+
+## 0. Estado actual (verificado en el repo)
+
+- `apps/api`: Express 5 con `/health` y nada más. Sin Prisma, sin auth, sin tests.
+- `apps/web`: scaffold Vite + React 19 + TanStack Query instalado. Sin router,
+  sin tokens/tema, sin PWA, sin tests.
+- `prisma/schema.prisma`: 5 modelos (`Customer`, `Product`, `Order`,
+  `OrderItem`, `StockMovement`) + 3 enums. Sin migraciones, sin
+  `prisma.config.ts`, el `datasource` no tiene `url`.
+- Sin seed del catálogo (12 productos de `REQUIREMENTS.MD` §4).
+
+## 1. Orden de trabajo
+
+| Fase | Contenido | Sale con |
+|---|---|---|
+| F0 Fundaciones | Prisma (config + migración inicial + seed), `.env`, mecanismo de tipos compartidos, runner de tests, BD de pruebas | `bun run db:migrate` y un test de ejemplo en verde |
+| F1 Contrato | Rutas, entradas, salidas y errores (§3) como tipos/esquemas, **antes** de código | Contrato revisado por el usuario |
+| F2 API | auth → clientes → productos → órdenes con stock → ajuste de stock | Tests de integración contra Postgres |
+| F3 Web base | tokens CSS, tema claro/oscuro, fuente, capa TanStack Query, skeletons, modo PC/Móvil (`canEdit`), login | Test de "Móvil sin controles de edición" |
+| F4 Web pantallas | clientes, productos/inventario, órdenes (con borrador al crear cliente desde la orden) | Flujo completo en PC; lectura en Móvil |
+| F5 Estado de cuenta | periodos CDMX, PDF, botón WhatsApp | PDF por cliente y periodo |
+| F6 Cierre | PWA instalable, deploy Render, procedimiento de backup semanal | App en la nube |
+
+F2 y F3 pueden ir en paralelo (agentes) **solo después de F1** y solo si tocan
+archivos distintos (`apps/api` vs `apps/web`).
+
+## 2. F0 Fundaciones
+
+1. Prisma: `prisma.config.ts` + `url` desde `DATABASE_URL`; migración
+   inicial. Prisma está en 7.10.1: la forma de configurar `datasource`,
+   generator y driver en esa versión **no verificada**; leer la doc oficial
+   antes de tocar (no de memoria).
+2. Seed: los 12 productos de `REQUIREMENTS.MD` §4 con stock 0.
+3. Variables de entorno (api): `DATABASE_URL`, `JWT_SECRET`, `SETUP_CODE`.
+   Nunca en el repo (`.env` ya ignorado). El usuario y su hash **ya no** son
+   variables de entorno (P17): viven en la tabla `User` (§3.1).
+4. Tipos compartidos (`packages/contract`, zod) y Vitest + Postgres en Docker: ver §7 (P1, P2).
+5. Ajuste de schema pendiente de OK del usuario: el comentario de
+   `Customer.phone` dice "para wa.me; formato por definir", pero ya está
+   decidido: 10 dígitos sin código de país, WhatsApp Web, `+52` al armar el
+   enlace. Solo cambia el comentario y la validación (10 dígitos).
+
+## 3. F1 Contrato de la API (propuesta)
+
+Reglas transversales:
+
+- `Decimal` viaja como **string** (`"12.500"`), nunca `number` (evita errores
+  de flotante en dinero y kg). Total de línea = `kg × unitPrice`, calculado
+  **en el servidor** con aritmética decimal.
+- Rutas públicas: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`.
+  Todas las demás exigen `Authorization: Bearer`.
+- Errores con forma única `{ code, message, details? }`.
+- Fechas en ISO UTC; los periodos se calculan en CDMX (§5).
+- Soft delete: listados excluyen `deletedAt != null`.
+
+| Método y ruta | Entrada | Salida |
+|---|---|---|
+| `GET /auth/status` | — | `{ configured: boolean }` (el front decide: pantalla de primer uso o login) |
+| `POST /auth/setup` | `{ setupCode, user, password }` | `{ token }` / 403 `CODIGO_INVALIDO` / 409 `YA_CONFIGURADO` |
+| `POST /auth/login` | `{ user, password }` | `{ token }` / 401 |
+| `PATCH /auth/account` | `{ currentPassword, user?, newPassword? }` (al menos uno) | `{ token }` / 401 si `currentPassword` falla |
+| `GET /customers` | `?q` | `Customer[]` |
+| `POST /customers` | `{ name, phone }` (phone: 10 dígitos) | `Customer` |
+| `PATCH /customers/:id` | parcial | `Customer` |
+| `DELETE /customers/:id` | — | 204 (soft delete) |
+| `GET /products` | `?category` | `Product[]` |
+| `POST /products` | `{ name, category, price }` | `Product` |
+| `PATCH /products/:id` | `{ name?, category?, price? }` | `Product` |
+| `DELETE /products/:id` | — | 204 (soft delete) |
+| `POST /products/:id/stock-adjust` | `{ deltaKg, note? }` | `Product` (+ `StockMovement` `AJUSTE_MANUAL`) |
+| `GET /products/:id/last-price` | — | `{ unitPrice, orderId, createdAt } \| null` |
+| `GET /orders` | `?customerId&status&from&to` | `Order[]` con total |
+| `GET /orders/:id` | — | `Order` con `items` y total |
+| `POST /orders` | `{ customerId, concept, items[{productId,kg,unitPrice}], confirmOverstock? }` | `Order` |
+| `PUT /orders/:id` | igual que POST | `Order` / 409 `ORDEN_CANCELADA` |
+| `POST /orders/:id/cancel` | — | `Order` (status `CANCELADA`) |
+| `GET /customers/:id/statement` | `?period=week\|fortnight\|month\|year` | `{ range, orders[], total }` |
+
+### 3.1 Auth: usuario en BD (P17, P18)
+
+- Modelo `User { id Int @id @default(1), username @unique, passwordHash,
+  createdAt, updatedAt }`. `id` fijo en 1: la BD garantiza **un solo usuario**
+  aunque dos `POST /auth/setup` lleguen a la vez (el segundo falla y responde
+  409). Requiere migración nueva al empezar F2.
+- `setup` compara `setupCode` con `SETUP_CODE` en tiempo constante. Con
+  usuario ya creado, responde 409 siempre (no revela si el código era bueno).
+- Hash `scrypt` de Node (P3), con sal por usuario, guardado en `passwordHash`.
+- Reseteo (olvidó la contraseña): script del desarrollador
+  (`bun run auth:reset`) que borra la fila `User`; el siguiente arranque vuelve
+  a mostrar el primer uso. Corre contra la BD de Render con su URL externa.
+- `PATCH /auth/account` devuelve un token nuevo y los anteriores dejan de
+  valer (P20). `User` lleva `tokenVersion Int @default(0)`; el JWT incluye la
+  versión y el middleware la compara con la BD. El script de reseteo borra la
+  fila, así que todo token previo falla (el usuario ya no existe).
+
+Stock insuficiente (decidido: advertir y preguntar): si algún producto
+quedaría bajo 0 y no viene `confirmOverstock: true`, responde
+**409** `{ code: "STOCK_INSUFICIENTE", details: [{ productId, requestedKg, availableKg }] }`.
+El front muestra la advertencia y reenvía con `confirmOverstock: true` si el
+usuario acepta. El stock puede quedar negativo (así lo dice el schema).
+
+## 4. F2 Lógica de órdenes y stock (TDD)
+
+Todo en **una transacción** (`$transaction`): orden + items + `StockMovement` +
+actualización de `Product.stockKg`.
+
+- Crear: por cada item, `StockMovement(reason ORDEN, deltaKg = -kg)`.
+- Editar: diff por producto (nuevo − anterior); un movimiento
+  `ORDEN_EDITADA` solo por producto con diferencia ≠ 0.
+- Cancelar (final, sin reactivación): movimientos `ORDEN_CANCELADA` con `+kg` por item;
+  `status = CANCELADA`. Cancelar dos veces no vuelve a sumar.
+- Tests primero: total de orden, diff de edición, cancelación idempotente,
+  409 con y sin `confirmOverstock`, soft delete no rompe órdenes viejas.
+
+## 5. F5 Periodos (TDD)
+
+Función pura `rangeFor(period, now)` en zona `America/Mexico_City`:
+semana lunes–domingo; quincena 1–15 / 16–fin de mes; mes y año calendario;
+"hoy" = día en que se pulsa exportar. Tests con fechas en bordes (cambio de
+mes, año bisiesto, domingo 23:59 CDMX vs UTC).
+
+## 6. F3/F4 Web
+
+- **Tokens** (`--color-*`, `--space-*`, `--font-family: Geist Mono`,
+  `--duration-*`) por `data-theme`; script de arranque en `<head>` con
+  `try/catch`; un solo `ThemeToggle` (sol/luna, `aria-label` dinámico).
+- **Datos**: un módulo `api/` con hooks TanStack Query (`useCustomers`,
+  `useOrders`, mutaciones). Cero `fetch` en componentes. Token en
+  `localStorage`; 401 → logout.
+- **Skeletons**: cada pantalla con su skeleton de mismo padding/márgenes; sin
+  spinners.
+- **Modo PC/Móvil**: un único `useCanEdit()`; los componentes de edición no se
+  renderizan si es `false`. Test: render de cada pantalla en Móvil sin
+  `button` de editar/borrar/guardar.
+- **Orden con cliente nuevo**: borrador de la orden se conserva al ir a crear
+  cliente y se restaura con el cliente vinculado (`sessionStorage`, §7 P6).
+- Estados `hover`/`:active`/focus/after en todo accionable; formularios con
+  `label`.
+
+## 7. Decisiones y pendientes
+
+### Decidido (usuario, 2026-11-17)
+
+| # | Decisión | Detalle |
+|---|---|---|
+| P1 | Tipos compartidos | Paquete `packages/contract` con esquemas `zod`; la API valida con ellos y la web infiere tipos |
+| P2 | Tests | Vitest; integración de API contra Postgres en **Docker local** (Docker 28.5.1 instalado) |
+| P3 | Hash de contraseña | `scrypt` de Node (sin dependencia) |
+| P4 | Límite de intentos en login | **Ninguno** (riesgo asumido, ver §8) |
+| P6 | Borrador de orden | `sessionStorage` (sobrevive a recargas) |
+| P7 | Orden cancelada | **Final**: no se reactiva ni se edita; `PUT` sobre `CANCELADA` → 409 `ORDEN_CANCELADA` |
+| P8 | Dinero | Total de **línea** = `kg × unitPrice` **truncado** a 2 decimales (sin redondear); total de orden = suma de líneas ya truncadas |
+| P9 | Duraciones | Delegado al desarrollador: `--duration-fast: 100ms` (hover/`:active`/focus), `--duration-base: 180ms` (tema, paneles), curva `ease-out`; sin retrasos (`delay`) |
+| P9 | Linter, hooks, CI | Linter **sí** (`oxlint`, también en api, se corre a mano); **sin hooks y sin CI** |
+| P11 | Prisma 7 | Generator `prisma-client` con `output = ../apps/api/src/generated/prisma` (fuera de git); `prisma.config.ts` con `datasource.url` y `dotenv`; cliente con `@prisma/adapter-pg`. Fuente: prisma.io/docs (2026-11-17). Sin verificar: `url` en `schema.prisma`, versión exacta 7.10.1 (se comprueba en la primera migración) |
+| P14 | Acento | `rgb(178 56 50)` solo para detalles de UI y hover de botones; texto negro (claro) / blanco (oscuro) |
+| P15 | Filtro de fechas | `GET /orders?from&to` y `range` del estado de cuenta filtran por `createdAt`; `from` **incluido**, `to` **excluido** (el front manda el inicio del día siguiente, CDMX→UTC) |
+| P16 | Contrato F1 | Aprobado 2026-11-17: `packages/contract/src/index.ts`. Añadidos: códigos `VALIDACION` (400) y `NO_ENCONTRADO` (404); `customerName`/`productName` en `order`; `GET /orders` sin `items`; estado de cuenta con `customer` y solo `ACTIVA`; kg/precios > 0; `PATCH` vacío → 400 |
+| P17 | Creación del usuario | El dueño crea su usuario y contraseña en pantalla de primer uso, con código `SETUP_CODE` (env). Reemplaza "usuario y hash en variables de entorno" (REQUIREMENTS.MD actualizado) |
+| P18 | Cambio y recuperación | Cambio de usuario/contraseña desde la app (`PATCH /auth/account`, pide la actual); olvido → script del desarrollador que borra el usuario y reabre el primer uso |
+| P19 | Política de contraseña | Largo mínimo **4 caracteres** (usuario, 2026-11-17). Se aplica en `setup` y en `newPassword`; el login no revalida el largo. Riesgo en §8 |
+| P20 | Tokens tras cambiar contraseña o resetear | Se **invalidan**: el token lleva una versión del usuario y el servidor la compara con la BD en cada petición (una lectura por petición). Cambiar contraseña/usuario o resetear incrementa la versión; el token nuevo se devuelve solo al dispositivo que cambió. Reemplaza lo decidido antes ("solo cambiar `JWT_SECRET`") para el caso de contraseña; `JWT_SECRET` sigue invalidando todo |
+| P5 | PDF | Se genera en el **navegador** (razones abajo) |
+| P12 | Último precio | Último `unitPrice` del producto en **cualquier** orden (no por cliente). Usa el índice `[productId, orderId]`. Ignora órdenes `CANCELADA` (decidido) |
+
+### PENDIENTE
+
+| # | Decisión | Opciones | Consecuencia |
+|---|---|---|---|
+| P13 | Biblioteca de PDF (si navegador) | por evaluar con doc oficial | No se elige de memoria |
+| P10 | Enlace de WhatsApp Web y teléfono inválido | verificar doc oficial | Bloquea F5 |
+
+### P5: por qué el PDF se genera en el navegador
+
+- La exportación solo ocurre en PC (el móvil es solo lectura), así que el
+  navegador siempre es el de la computadora de la carnicería.
+- La API (Render Starter, 512 MB) no carga con generación de PDF ni con una
+  dependencia pesada; sigue siendo CRUD.
+- La precisión no se pierde: la API entrega el estado de cuenta ya calculado
+  (`GET /customers/:id/statement`, con totales por línea y total) y el
+  navegador solo lo dibuja; no recalcula.
+- El PDF se descarga a mano para adjuntarlo en WhatsApp Web de todos modos
+  (decidido), así que no hay valor en tenerlo guardado en el servidor.
+- Contra: el resultado depende de la biblioteca elegida y de embeber la
+  fuente (Geist Mono) y `src/logo-pdf.png`; si luego se quiere enviar PDFs
+  desde el servidor (p. ej. automático), habrá que moverlo.
+
+## 8. Riesgos
+
+- Sin límite de intentos en login (decidido, P4) **y** contraseña mínima de 4
+  caracteres (P19): la fuerza bruta es viable contra un servicio público. La
+  mitigación que se había previsto (contraseña larga) ya no aplica por sí sola;
+  la única defensa real es que el dueño elija una contraseña larga por su cuenta.
+- Primer uso: quien tenga `SETUP_CODE` y llegue antes que el dueño reclama la
+  cuenta. Mitigación: dar el código solo al dueño y crear la cuenta justo
+  después del deploy. Con `SETUP_CODE` filtrado y sin usuario creado, la
+  cuenta queda abierta.
+- Un solo usuario y token sin expiración: el secreto JWT es la única
+  palanca de invalidación (ya decidido; se documenta, no se cambia).
+- Móvil solo lectura es solo UI (decidido): la API acepta escrituras desde
+  cualquier cliente con token.
+- Backups manuales semanales dependen de una persona; procedimiento sin
+  probar hasta tener la BD real.
