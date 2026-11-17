@@ -11,9 +11,9 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
   `add_user`, seed de los 12 productos, Postgres 17 en Docker, Vitest.
 - **F1 hecho**: contrato aprobado (`packages/contract`, P16) más `INTERNO` (P21).
 - **F2 en curso** (`apps/api`, Express 5): auth completo (`/auth/*`,
-  `requireAuth` global, `bun run auth:reset`) y CRUD de clientes. **Faltan**:
-  productos (con ajuste de stock y último precio), órdenes con stock, estado de
-  cuenta. 72 tests en verde (unitarios + integración contra Postgres).
+  `requireAuth` global, `bun run auth:reset`), CRUD de clientes y productos
+  (con ajuste de stock y último precio). **Faltan**: órdenes con stock, estado
+  de cuenta. 121 tests en verde (unitarios + integración contra Postgres).
 - `apps/web`: scaffold Vite + React 19 + TanStack Query. Sin router, sin
   tokens/tema, sin PWA, sin tests (F3).
 - Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
@@ -175,6 +175,7 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P20 | Tokens tras cambiar contraseña o resetear | Se **invalidan**: el token lleva una versión del usuario y el servidor la compara con la BD en cada petición (una lectura por petición). Cambiar contraseña/usuario o resetear incrementa la versión; el token nuevo se devuelve solo al dispositivo que cambió. Reemplaza lo decidido antes ("solo cambiar `JWT_SECRET`") para el caso de contraseña; `JWT_SECRET` sigue invalidando todo |
 | P21 | Error 500 | Delegado al desarrollador (2026-11-17): `INTERNO` (500) en `errorCode`, respuesta `{ code, message }` sin detalles. Antes el 500 no cumplía `apiError` |
 | P22 | JWT | HS256 con `node:crypto`, sin dependencia (elegido por el usuario, 2026-11-17). Header fijo (rechaza `alg: none`), payload `{ v }` con la versión, sin expiración |
+| P30 | Escala y dígitos de entrada | Decidido por el usuario (2026-11-17, opción a): kg ≤ 7 enteros y 3 decimales; precios ≤ 8 enteros y 2 decimales; más → 400 `VALIDACION` (antes se redondeaba en silencio o daba 500). Aplica a `price`, `deltaKg` y, en órdenes, `kg` y `unitPrice` (`packages/contract`). La salida no cambia |
 | P5 | PDF | Se genera en el **navegador** (razones abajo) |
 | P12 | Último precio | Último `unitPrice` del producto en **cualquier** orden (no por cliente). Usa el índice `[productId, orderId]`. Ignora órdenes `CANCELADA` (decidido) |
 
@@ -189,6 +190,9 @@ usuario los confirma o cambia.
 | P24 | `POST /customers` responde **201** (el plan solo fijaba 204 para `DELETE`) | idem |
 | P25 | `PATCH`/`DELETE` sobre cliente borrado o inexistente → 404 `NO_ENCONTRADO`; id no entero o fuera de rango de Int4 → 400 `VALIDACION` | idem, `errors.ts` |
 | P26 | Login con usuario inexistente igual paga el costo de scrypt (hash de relleno) para no filtrar por tiempo si el usuario existe | `apps/api/src/auth/routes.ts` |
+| P27 | `GET /products`: orden por categoría (orden del enum: Res carne, Res vísceras, Puerco, Pollo, Embutidos) y luego nombre | `apps/api/src/products/routes.ts` |
+| P28 | `POST /products` responde **201**; `stock-adjust` responde 200 con el producto; `last-price` de producto inexistente o borrado → 404, de producto sin órdenes activas → 200 `null`. "Último" = línea de la orden con mayor id (equivale a la más reciente) | idem |
+| P29 | `stock-adjust` es un solo `UPDATE` con `increment` atómico y `StockMovement` anidado (escritura anidada atómica, doc Prisma 7); no hace falta `$transaction` | idem |
 
 ### PENDIENTE
 
