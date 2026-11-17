@@ -65,8 +65,8 @@ presentan opciones.
   navegador; para invalidar tokens ya emitidos hay que cambiar el secreto
   JWT en Render (cierra la sesión en todos los dispositivos).
 - Esquema Prisma (`prisma/schema.prisma`): cancelar orden = `Order.status`;
-  stock = columna + bitácora `StockMovement`; soft delete en clientes y
-  productos; categoría como enum.
+  stock = columna + bitácora `StockMovement`; soft delete solo en clientes
+  (los productos no se borran, 2026-11-17); categoría como enum.
 
 ## 2. Requisitos funcionales
 

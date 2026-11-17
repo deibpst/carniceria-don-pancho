@@ -12,8 +12,10 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
 - **F1 hecho**: contrato aprobado (`packages/contract`, P16) más `INTERNO` (P21).
 - **F2 en curso** (`apps/api`, Express 5): auth completo (`/auth/*`,
   `requireAuth` global, `bun run auth:reset`), CRUD de clientes y productos
-  (con ajuste de stock y último precio). **Faltan**: órdenes con stock, estado
-  de cuenta. 121 tests en verde (unitarios + integración contra Postgres).
+  (con ajuste de stock y último precio), órdenes con stock (`/orders`: listar,
+  ver, crear, editar con diff, cancelar). **Falta**: estado de cuenta
+  (`GET /customers/:id/statement`, depende de `rangeFor`, §5). 166 tests en
+  verde (unitarios + integración contra Postgres).
 - `apps/web`: scaffold Vite + React 19 + TanStack Query. Sin router, sin
   tokens/tema, sin PWA, sin tests (F3).
 - Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
@@ -64,7 +66,7 @@ Reglas transversales:
   Todas las demás exigen `Authorization: Bearer`.
 - Errores con forma única `{ code, message, details? }`.
 - Fechas en ISO UTC; los periodos se calculan en CDMX (§5).
-- Soft delete: listados excluyen `deletedAt != null`.
+- Soft delete solo en **clientes** (P37: los productos no se borran): listados excluyen `deletedAt != null`.
 
 | Método y ruta | Entrada | Salida |
 |---|---|---|
@@ -79,7 +81,6 @@ Reglas transversales:
 | `GET /products` | `?category` | `Product[]` |
 | `POST /products` | `{ name, category, price }` | `Product` |
 | `PATCH /products/:id` | `{ name?, category?, price? }` | `Product` |
-| `DELETE /products/:id` | — | 204 (soft delete) |
 | `POST /products/:id/stock-adjust` | `{ deltaKg, note? }` | `Product` (+ `StockMovement` `AJUSTE_MANUAL`) |
 | `GET /products/:id/last-price` | — | `{ unitPrice, orderId, createdAt } \| null` |
 | `GET /orders` | `?customerId&status&from&to` | `Order[]` con total |
@@ -178,6 +179,10 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P30 | Escala y dígitos de entrada | Decidido por el usuario (2026-11-17, opción a): kg ≤ 7 enteros y 3 decimales; precios ≤ 8 enteros y 2 decimales; más → 400 `VALIDACION` (antes se redondeaba en silencio o daba 500). Aplica a `price`, `deltaKg` y, en órdenes, `kg` y `unitPrice` (`packages/contract`). La salida no cambia |
 | P5 | PDF | Se genera en el **navegador** (razones abajo) |
 | P12 | Último precio | Último `unitPrice` del producto en **cualquier** orden (no por cliente). Usa el índice `[productId, orderId]`. Ignora órdenes `CANCELADA` (decidido) |
+| P37 | Borrar productos | Decidido por el usuario (2026-11-17): **no existe**. Se quitó `DELETE /products/:id`, la columna `Product.deletedAt` (migración `drop_product_deleted_at`) y la lógica de productos borrados en `/products` y `/orders`. Un producto mal creado se corrige con `PATCH`. Reemplaza el soft delete de productos de §3 y P16 |
+| P31 | Respuestas de órdenes | Confirmado por el usuario (2026-11-17): `POST /orders` 201; `PUT` y `cancel` 200 con la orden. `GET /orders` ordena por `createdAt` desc, luego id desc |
+| P33 | `STOCK_INSUFICIENTE.details` | Confirmado por el usuario (2026-11-17): `requestedKg` = kg **netos** que saldrían (en crear, la suma de líneas del producto; en editar, solo el aumento); `availableKg` = stock antes del cambio. Solo cuenta un producto cuyo cambio es una salida y queda < 0; stock ya negativo sin salir más no pide confirmación |
+| P34 | Editar orden | Confirmado por el usuario (2026-11-17): reemplaza las líneas (ids de línea nuevos); `PUT` puede cambiar el cliente. Movimientos: crear y cancelar uno por línea; editar uno por producto con diferencia ≠ 0 |
 
 ### Propuesto por el desarrollador, sin confirmar por el usuario
 
@@ -191,8 +196,16 @@ usuario los confirma o cambia.
 | P25 | `PATCH`/`DELETE` sobre cliente borrado o inexistente → 404 `NO_ENCONTRADO`; id no entero o fuera de rango de Int4 → 400 `VALIDACION` | idem, `errors.ts` |
 | P26 | Login con usuario inexistente igual paga el costo de scrypt (hash de relleno) para no filtrar por tiempo si el usuario existe | `apps/api/src/auth/routes.ts` |
 | P27 | `GET /products`: orden por categoría (orden del enum: Res carne, Res vísceras, Puerco, Pollo, Embutidos) y luego nombre | `apps/api/src/products/routes.ts` |
-| P28 | `POST /products` responde **201**; `stock-adjust` responde 200 con el producto; `last-price` de producto inexistente o borrado → 404, de producto sin órdenes activas → 200 `null`. "Último" = línea de la orden con mayor id (equivale a la más reciente) | idem |
+| P28 | `POST /products` responde **201**; `stock-adjust` responde 200 con el producto; `last-price` de producto inexistente → 404, de producto sin órdenes activas → 200 `null`. "Último" = línea de la orden con mayor id (equivale a la más reciente) | idem |
 | P29 | `stock-adjust` es un solo `UPDATE` con `increment` atómico y `StockMovement` anidado (escritura anidada atómica, doc Prisma 7); no hace falta `$transaction` | idem |
+
+Órdenes (`apps/api/src/orders/`); Prisma 7 verificado en prisma.io/docs/orm/v7 (`$transaction(async (tx) => …)`, rollback si el callback lanza, `maxWait` 2000 ms, `timeout` 5000 ms, P2034 en conflicto de escritura; no documenta `SELECT … FOR UPDATE`):
+
+| # | Propuesta | Dónde |
+|---|---|---|
+| P32 | Cliente o producto inexistente/borrado (cliente) en el cuerpo → 404 `NO_ENCONTRADO` (con `details.productIds` si son productos). Ya no hay productos borrados (P37), así que no hay caso especial al editar | idem |
+| P35 | Cancelar una orden ya cancelada → 200 con la orden, sin tocar stock (idempotente, §4) | idem |
+| P36 | Sin carreras sin `SELECT FOR UPDATE` ni `Serializable`: el `UPDATE … increment` bloquea la fila y devuelve el stock resultante (se chequea ahí), productos en orden de id (sin deadlocks), y `updateMany` condicionado a `ACTIVA` serializa editar/cancelar. Probado con peticiones paralelas. Opciones por defecto de la transacción (`maxWait` 2000 / `timeout` 5000 ms), sin reintentos | idem |
 
 ### PENDIENTE
 
