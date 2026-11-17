@@ -50,7 +50,9 @@ export function authRouter(deps: AuthDeps & { setupCode: string | undefined }): 
   r.patch("/account", requireAuth(deps), async (req, res) => {
     const input = parse(accountUpdate, req.body);
     const current = res.locals.user as User;
-    if (!(await verifyPassword(input.currentPassword, current.passwordHash))) throw badLogin();
+    if (!(await verifyPassword(input.currentPassword, current.passwordHash))) {
+      throw new HttpError(403, "CONTRASENA_INCORRECTA", "Contraseña actual incorrecta");
+    }
     const updated = await prisma.user.update({
       where: { id: 1 },
       data: {

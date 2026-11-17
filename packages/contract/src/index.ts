@@ -27,6 +27,7 @@ export const errorCode = z.enum([
   "NO_AUTENTICADO", // 401
   "NO_ENCONTRADO", // 404
   "CODIGO_INVALIDO", // 403 (setup)
+  "CONTRASENA_INCORRECTA", // 403 (PATCH /auth/account con currentPassword errónea; no es sesión inválida)
   "YA_CONFIGURADO", // 409 (setup con usuario ya creado)
   "ORDEN_CANCELADA", // 409
   "STOCK_INSUFICIENTE", // 409

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { apiError } from "@don-pancho/contract";
 import { JWT_SECRET, SETUP_CODE, startTestApi } from "../test/harness.js";
 import { signToken } from "./token.js";
 
@@ -130,11 +131,13 @@ describe("POST /auth/login", () => {
 });
 
 describe("PATCH /auth/account", () => {
-  it("currentPassword incorrecta → 401 y no cambia nada", async () => {
+  it("currentPassword incorrecta → 403 CONTRASENA_INCORRECTA (no NO_AUTENTICADO) y no cambia nada", async () => {
     const token = await setup();
     const before = (await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion;
     const r = await api.call("PATCH", "/auth/account", { currentPassword: "mala", newPassword: "nueva1234" }, token);
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe("CONTRASENA_INCORRECTA");
+    expect(apiError.safeParse(r.body).success).toBe(true);
     expect((await api.prisma.user.findUniqueOrThrow({ where: { id: 1 } })).tokenVersion).toBe(before);
     expect((await api.call("POST", "/auth/login", { user: "don", password: "clave1234" })).status).toBe(200);
   });
