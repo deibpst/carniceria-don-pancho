@@ -132,7 +132,9 @@ export function ordersRouter(prisma: PrismaClient): Router {
     const input = parse(orderInput, req.body);
     res.json(
       await prisma.$transaction(async (tx) => {
-        await assertCustomer(tx, input.customerId);
+        // Solo se valida el cliente si cambia: un cliente borrado después no debe impedir corregir sus órdenes.
+        const current = await tx.order.findUnique({ where: { id }, select: { customerId: true } });
+        if (current && current.customerId !== input.customerId) await assertCustomer(tx, input.customerId);
         // `updateMany` condicionado a ACTIVA bloquea la fila: una edición y una cancelación simultáneas se serializan.
         const { count } = await tx.order.updateMany({
           where: { id, status: "ACTIVA" },

@@ -299,6 +299,20 @@ describe("PUT /orders/:id (editar con diff de stock)", () => {
     expect(await stockOf(p)).toBe("-1.000");
   });
 
+  it("cliente de la orden borrado después: se puede editar sin cambiarlo; pasar a un cliente borrado → 404", async () => {
+    const c = await mkCustomer("Ana");
+    const other = await mkCustomer("Beto");
+    const p = await mkProduct("A", "10");
+    const o = asOrder(await post(body(c, [[p, "1", "10"]])));
+    const now = new Date();
+    await api.prisma.customer.update({ where: { id: c }, data: { deletedAt: now } });
+    await api.prisma.customer.update({ where: { id: other }, data: { deletedAt: now } });
+    const r = await put(o.id, body(c, [[p, "2", "10"]], { concept: "Corregido" }));
+    expect(r.status).toBe(200);
+    expect(asOrder(r)).toMatchObject({ customerId: c, concept: "Corregido", total: "20.00" });
+    expect((await put(o.id, body(other, [[p, "2", "10"]]))).status).toBe(404);
+  });
+
   it("sobre orden CANCELADA → 409 ORDEN_CANCELADA; inexistente → 404", async () => {
     const c = await mkCustomer();
     const p = await mkProduct("A");
