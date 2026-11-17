@@ -12,6 +12,7 @@
     "db:generate": "prisma generate",
     "db:up": "docker compose up -d db",
     "db:seed": "prisma db seed",
+    "auth:reset": "tsx prisma/auth-reset.mts",
     "lint": "bun run --cwd apps/api lint",
     "test": "bun run --cwd apps/api test"
   },
