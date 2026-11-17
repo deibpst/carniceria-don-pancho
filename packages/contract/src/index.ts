@@ -103,6 +103,8 @@ export const statement = z.object({
 });
 
 // ── Tipos inferidos ─────────────────────────────────────────────────────────
+export type SetupInput = z.infer<typeof setupInput>;
+export type LoginInput = z.infer<typeof loginInput>;
 export type Period = z.infer<typeof period>;
 export type Customer = z.infer<typeof customer>;
 export type Product = z.infer<typeof product>;

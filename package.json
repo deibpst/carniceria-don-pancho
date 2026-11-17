@@ -13,8 +13,9 @@
     "db:up": "docker compose up -d db",
     "db:seed": "prisma db seed",
     "auth:reset": "tsx prisma/auth-reset.mts",
-    "lint": "bun run --cwd apps/api lint",
-    "test": "bun run --cwd apps/api test"
+    "lint": "bun run --cwd apps/api lint && bun run --cwd apps/web lint",
+    "test": "bun run --cwd apps/api test",
+    "test:web": "bun run --cwd apps/web test"
   },
   "devDependencies": {
     "prisma": "7.10.1",

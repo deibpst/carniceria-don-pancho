@@ -16,8 +16,9 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
   ver, crear, editar con diff, cancelar) y estado de cuenta
   (`GET /customers/:id/statement`, con `rangeFor` en `statement/range.ts`). 189 tests en
   verde (unitarios + integración contra Postgres).
-- `apps/web`: scaffold Vite + React 19 + TanStack Query. Sin router, sin
-  tokens/tema, sin PWA, sin tests (F3).
+- **F3 hecho** (`apps/web`, 18 tests en verde con `bun run test:web`): tokens
+  CSS y tema claro/oscuro, `ThemeToggle`, capa `api/` con TanStack Query,
+  skeletons, `useCanEdit()` y login/primer uso. Sin PWA (F6) ni pantallas (F4).
 - Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
   pruebas `docker compose exec db createdb -U donpancho donpancho_test` y
   `bun run test`. Los tests nunca tocan la BD de desarrollo.
@@ -183,6 +184,9 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P31 | Respuestas de órdenes | Confirmado por el usuario (2026-11-17): `POST /orders` 201; `PUT` y `cancel` 200 con la orden. `GET /orders` ordena por `createdAt` desc, luego id desc |
 | P33 | `STOCK_INSUFICIENTE.details` | Confirmado por el usuario (2026-11-17): `requestedKg` = kg **netos** que saldrían (en crear, la suma de líneas del producto; en editar, solo el aumento); `availableKg` = stock antes del cambio. Solo cuenta un producto cuyo cambio es una salida y queda < 0; stock ya negativo sin salir más no pide confirmación |
 | P34 | Editar orden | Confirmado por el usuario (2026-11-17): reemplaza las líneas (ids de línea nuevos); `PUT` puede cambiar el cliente. Movimientos: crear y cancelar uno por línea; editar uno por producto con diferencia ≠ 0 |
+
+| P42 | Breakpoint PC/Móvil | Decidido por el usuario (2026-11-17): `BREAKPOINT_PX = 1024` en `apps/web/src/mode.ts`. Criterio: iPhone Pro Max mide 430–440 px en vertical y ~956 girado (yesviz.com, sizzy.co; el 16 Pro Max tiene una fuente discordante; no se verificaron los Pro sin Max); PC más común 1920×1080, chicas 1280×720 (Statcounter, resolución de pantalla, no de ventana). Una ventana de PC bajo 1024 px cae en Móvil (límite ya aceptado en §3.4) |
+| P41 | Web (F3) | Decidido por el usuario (2026-11-17): router `react-router` 8.5.1 modo declarativo; tests de componentes con Vitest + jsdom + `@testing-library/react`; en dev Vite reenvía `/api/*` a `localhost:3000` quitando el prefijo (la web usa rutas relativas; el origen en producción se decide en F6); modo PC/Móvil: tras el login un solo botón visible por ancho, guardado en `sessionStorage` |
 
 ### Propuesto por el desarrollador, sin confirmar por el usuario
 

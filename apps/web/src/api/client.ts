@@ -1,0 +1,49 @@
+import { apiError, type ApiError } from '@don-pancho/contract'
+import { logout, token } from '../auth/session'
+
+/** Cualquier esquema zod del contrato (la web no depende de zod directamente). */
+type Schema<T> = { parse(data: unknown): T }
+
+export class ApiRequestError extends Error {
+  readonly status: number
+  readonly body: ApiError
+  constructor(status: number, body: ApiError) {
+    super(body.message)
+    this.status = status
+    this.body = body
+  }
+}
+
+type Options = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Ruta que exige Bearer. Solo en estas, NO_AUTENTICADO significa sesión inválida y cierra sesión. */
+  protectedRoute?: boolean
+}
+
+/** Única puerta a la API: solo los módulos de src/api la usan, nunca los componentes. */
+export async function request<T>(path: string, schema: Schema<T>, opts: Options = {}): Promise<T> {
+  const headers = new Headers()
+  if (opts.body !== undefined) headers.set('content-type', 'application/json')
+  if (opts.protectedRoute) {
+    const t = token.get()
+    if (t) headers.set('authorization', `Bearer ${t}`)
+  }
+  const res = await fetch(`/api${path}`, {
+    method: opts.method ?? 'GET',
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  })
+  const data: unknown = await res.json().catch(() => null)
+  if (!res.ok) {
+    const parsed = apiError.safeParse(data)
+    const body: ApiError = parsed.success ? parsed.data : { code: 'INTERNO', message: 'Error inesperado del servidor' }
+    if (opts.protectedRoute && body.code === 'NO_AUTENTICADO') logout()
+    throw new ApiRequestError(res.status, body)
+  }
+  return schema.parse(data)
+}
+
+/** Mensaje para mostrar al usuario; sin respuesta de la API (red caída) usa uno genérico. */
+export const errorMessage = (e: unknown) =>
+  e instanceof ApiRequestError ? e.body.message : 'No se pudo conectar con el servidor'
