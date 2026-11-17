@@ -11,6 +11,10 @@ beforeAll(async () => {
 });
 afterAll(() => api.close());
 beforeEach(async () => {
+  // Orden por las FK Restrict (otros archivos de test dejan órdenes).
+  await api.prisma.stockMovement.deleteMany();
+  await api.prisma.orderItem.deleteMany();
+  await api.prisma.order.deleteMany();
   await api.prisma.customer.deleteMany();
   token = await api.ownerToken();
 });
