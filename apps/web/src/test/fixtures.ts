@@ -1,4 +1,4 @@
-import type { Customer, Order, OrderSummary, Product } from '@don-pancho/contract'
+import type { Customer, Order, OrderSummary, Product, Statement } from '@don-pancho/contract'
 
 const stamp = { createdAt: '2026-11-10T18:00:00.000Z', updatedAt: '2026-11-10T18:00:00.000Z' }
 
@@ -19,6 +19,13 @@ export const orderA: Order = {
 export const { items: _items, ...orderSummaryA } = orderA
 export const summaryA: OrderSummary = orderSummaryA
 
+export const statementA: Statement = {
+  customer: customerA,
+  range: { from: '2026-11-01T06:00:00.000Z', to: '2026-12-01T06:00:00.000Z' },
+  orders: [orderA],
+  total: '360.00',
+}
+
 /** Respuestas base para renderizar cualquier pantalla con datos. */
 export const baseRoutes: Record<string, [number, unknown]> = {
   'GET /customers': [200, [customerA]],
@@ -27,4 +34,5 @@ export const baseRoutes: Record<string, [number, unknown]> = {
   'GET /products/8/last-price': [200, null],
   'GET /orders': [200, [summaryA]],
   'GET /orders/3': [200, orderA],
+  'GET /customers/1/statement': [200, statementA],
 }

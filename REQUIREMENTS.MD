@@ -265,9 +265,10 @@ PENDIENTE al implementar (no verificado):
 - Teléfonos (decidido 2026-11-17): se capturan y guardan **sin código de
   país** (10 dígitos); todos son de México, la app antepone **+52** al armar
   el enlace de WhatsApp. Validar 10 dígitos al capturar.
-- Formato exacto del enlace de WhatsApp Web: no verificado en la doc oficial.
-- Si el cliente no tiene WhatsApp o el teléfono es inválido: comportamiento
-  del botón.
+- Enlace (decidido 2026-11-19, P10): `https://wa.me/52<10 dígitos>` en pestaña
+  nueva (formato oficial `wa.me/<número internacional>`, faq.whatsapp.com).
+  Teléfono que no sean 10 dígitos: botón deshabilitado con aviso. No verificado:
+  qué hace WhatsApp con un número sin cuenta, y si México necesita `521`.
 
 ### 3.7 Verificación
 Costos y límites vigentes de cualquier proveedor antes de comprometerse.

@@ -20,6 +20,7 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
   CSS y tema claro/oscuro, `ThemeToggle`, capa `api/` con TanStack Query,
   skeletons, `useCanEdit()` y login/primer uso. Sin PWA (F6) ni pantallas (F4).
 - **F4 hecho** (`apps/web`, 62 tests en verde): clientes, productos/inventario (crear, editar, ajuste de stock), órdenes (listar con filtros, detalle, crear, editar, cancelar con confirmación en línea) y `/cuenta` (`PATCH /auth/account`). Flujo completo en PC; Móvil solo lectura (las rutas de edición redirigen a `/ordenes`). Rutas en P43. Sin PDF/WhatsApp (F5) ni PWA (F6).
+- **F5 hecho** (`apps/web`, 94 tests de web en verde; la API no cambió): `/clientes/:id/estado-de-cuenta` (vista previa + selector de periodo; descargar PDF con pdfmake y botón de WhatsApp solo en PC), enlace "Estado de cuenta" en cada cliente (también en Móvil). Decisiones en P10, P13, P47 y P48. Sin PWA (F6).
 - Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
   pruebas `docker compose exec db createdb -U donpancho donpancho_test` y
   `bun run test`. Los tests nunca tocan la BD de desarrollo.
@@ -190,6 +191,10 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P44 | `PATCH /auth/account` en la web | Decidido por el usuario (2026-11-19, opción A): pantalla `/cuenta` al final de F4, solo PC. `CONTRASENA_INCORRECTA` en el campo, sin logout (P40) |
 | P45 | `GET /orders` sin paginar | Decidido por el usuario (2026-11-19, opción A): la web siempre manda `from` = inicio del mes actual CDMX (editable) y filtros de cliente, estado y `hasta` (`to` = inicio del día siguiente). Sin cambios en API. Una orden fuera del rango solo sale al ampliar fechas. La conversión día CDMX→UTC usa `wall`/`instant`, movidos de la API a `packages/contract/src/cdmx.ts` para compartirlos |
 | P46 | Pantallas de F4 | Decidido por el usuario (2026-11-19): productos se crean y editan en la web (`PATCH`, P37); al elegir producto en la orden el precio se rellena con el último precio (P12), si no hay, con el del producto, y al enfocar el campo se selecciona todo el monto; borrar cliente y cancelar orden piden confirmación en la misma fila (sin modal ni `window.confirm`); el borrador (P6) solo aplica a orden nueva; el formulario no muestra totales (los calcula el servidor, P8). Detalle de implementación: el cliente creado con `?desdeOrden=1` se escribe en el borrador y se vuelve a `/ordenes/nueva` (en lugar de `?clienteId=N`) |
+| P13 | Biblioteca de PDF | Decidido por el usuario (2026-11-19): **pdfmake 0.3.14** (MIT; `@types/pdfmake` 0.3.3), cargado con `import()` dinámico del build de navegador `pdfmake/build/pdfmake` (chunk aparte, ~289 KB gzip; el bundle principal no crece). Alternativas medidas (bundle minificado gzip): jsPDF 4.2.1 + autotable ~259 KB, pdf-lib ~512 KB (último release 2021, sin tablas). Fuente: Geist Mono Regular/Bold TTF del paquete oficial `geist` (OFL; copiados en `apps/web/src/assets/fonts/` con su licencia), verificados con los glifos `áéíóúñÁÉÍÓÚÑü¿¡$—·`. Fuentes y logo se bajan por URL (fetch de pdfmake) al exportar. Logo: `src/logo-pdf.png` reducido a 1200 px de ancho en `apps/web/src/assets/logo-pdf.png` (114 KB; el original de 542 KB no se toca) |
+| P10 | Enlace de WhatsApp y teléfono inválido | Decidido por el usuario (2026-11-19): `https://wa.me/52<10 dígitos>` en pestaña nueva (`noopener noreferrer`); doc oficial (faq.whatsapp.com): `wa.me/<número>` en formato internacional, sin ceros, paréntesis ni guiones. Teléfono que no sean 10 dígitos → botón deshabilitado con aviso "Teléfono inválido: corrígelo en Clientes.". **No verificado**: qué hace WhatsApp con un número sin cuenta o inválido (el doc no lo dice) y si los móviles de México necesitan `521` en lugar de `52` (probar con un número real) |
+| P47 | Pantalla del estado de cuenta | Decidido por el usuario (2026-11-19): ruta de **lectura** `/clientes/:id/estado-de-cuenta` (fuera de `EditOnly`), con selector de periodo (Semana, Quincena, Mes, Año; por defecto **Mes**, elegido por el desarrollador) y vista previa con los montos de la API. "Descargar PDF" y "Enviar por WhatsApp" solo se renderizan con `useCanEdit()` (PC). Entrada: enlace "Estado de cuenta" en cada fila de clientes, también en Móvil |
+| P48 | Nombre y formatos del PDF | Decidido por el usuario (2026-11-19): archivo `Estado-<cliente sin acentos>-<inicio del periodo YYYY-MM-DD>-<semana\|quincena\|mes\|anio>.pdf` (p. ej. `Estado-Ana-Perez-2026-11-01-mes.pdf`; se tomó la forma de la descripción, no el atajo `2026-11` del ejemplo, para que semana y mes del mismo mes no choquen). Fechas `19 nov 2026` (es-MX, CDMX); periodo "Del 16 al 30 nov 2026" (si cruza de mes, ambos extremos completos; `range.to` es exclusivo, se muestra el día anterior). Montos con `$` y separador de miles (`$1,234.50`) agrupando los dígitos del string de la API, sin pasar por `number` (P8). Contenido del PDF decidido por el desarrollador, sin pedirlo: logo, nombre, dirección y teléfono del negocio, cliente, periodo, una tabla por orden (producto, kg, precio/kg, importe) con su total, total del periodo, "Página x de y", sin leyenda legal. Letter, márgenes 40 pt |
 | P42 | Breakpoint PC/Móvil | Decidido por el usuario (2026-11-17): `BREAKPOINT_PX = 1024` en `apps/web/src/mode.ts`. Criterio: iPhone Pro Max mide 430–440 px en vertical y ~956 girado (yesviz.com, sizzy.co; el 16 Pro Max tiene una fuente discordante; no se verificaron los Pro sin Max); PC más común 1920×1080, chicas 1280×720 (Statcounter, resolución de pantalla, no de ventana). Una ventana de PC bajo 1024 px cae en Móvil (límite ya aceptado en §3.4) |
 | P41 | Web (F3) | Decidido por el usuario (2026-11-17): router `react-router` 8.5.1 modo declarativo; tests de componentes con Vitest + jsdom + `@testing-library/react`; en dev Vite reenvía `/api/*` a `localhost:3000` quitando el prefijo (la web usa rutas relativas; el origen en producción se decide en F6); modo PC/Móvil: tras el login un solo botón visible por ancho, guardado en `sessionStorage` |
 
@@ -232,14 +237,15 @@ Correcciones de la revisión de código (2026-11-17):
 Hallazgos de la revisión **sin resolver** (requieren decisión o son de fases posteriores):
 
 - `GET /orders` sin paginar: la web lo mitiga con ventana de fechas por defecto (P45); la API sigue sin límite.
+- F5 → F6: los TTF y el logo del PDF se piden por URL en el momento de exportar (no están en el bundle JS); la PWA (F6) debe precachearlos si el PDF ha de funcionar sin conexión (no decidido).
+- F5: `statement.customer.phone` ya se valida con `/^\d{10}$/` al parsear la respuesta (`@don-pancho/contract`), así que un teléfono viejo inválido haría fallar toda la pantalla antes de llegar al botón deshabilitado de P10; la rama del botón es defensiva. Decidir si el esquema de salida debe ser más permisivo.
 - Despliegue (F6): `build` no corre `prisma generate` (el cliente está en `.gitignore`) y `tsc` emite los tests en `dist`; versión de Node de Render sin verificar.
 
 ### PENDIENTE
 
 | # | Decisión | Opciones | Consecuencia |
 |---|---|---|---|
-| P13 | Biblioteca de PDF (si navegador) | por evaluar con doc oficial | No se elige de memoria |
-| P10 | Enlace de WhatsApp Web y teléfono inválido | verificar doc oficial | Bloquea F5 |
+| — | Sin pendientes abiertos de F5 | | |
 
 ### P5: por qué el PDF se genera en el navegador
 

@@ -55,6 +55,9 @@ export default function CustomersPage() {
                 <span className="muted">{c.phone}</span>
               </div>
               <div className="row-actions">
+                <Link className="button button-ghost" to={`/clientes/${c.id}/estado-de-cuenta`}>
+                  Estado de cuenta
+                </Link>
                 {canEdit &&
                   (confirming === c.id ? (
                     <>

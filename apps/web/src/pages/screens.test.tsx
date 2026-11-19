@@ -22,6 +22,7 @@ const listRoutes: [string, string][] = [
   ['/ordenes', 'Ana Pérez'],
   ['/ordenes/3', 'Fiesta'],
   ['/clientes', 'Ana Pérez'],
+  ['/clientes/1/estado-de-cuenta', 'Fiesta'],
   ['/productos', 'Bistec'],
 ]
 const editRoutes = [

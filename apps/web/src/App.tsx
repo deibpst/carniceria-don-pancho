@@ -12,6 +12,7 @@ import OrderFormPage from './pages/OrderFormPage'
 import OrdersPage from './pages/OrdersPage'
 import ProductFormPage from './pages/ProductFormPage'
 import ProductsPage from './pages/ProductsPage'
+import StatementPage from './pages/StatementPage'
 import StockAdjustPage from './pages/StockAdjustPage'
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="ordenes" element={<OrdersPage />} />
         <Route path="ordenes/:id" element={<OrderDetailPage />} />
         <Route path="clientes" element={<CustomersPage />} />
+        <Route path="clientes/:id/estado-de-cuenta" element={<StatementPage />} />
         <Route path="productos" element={<ProductsPage />} />
         <Route element={<EditOnly />}>
           <Route path="ordenes/nueva" element={<OrderFormPage />} />
