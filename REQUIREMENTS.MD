@@ -267,8 +267,8 @@ PENDIENTE al implementar (no verificado):
   el enlace de WhatsApp. Validar 10 dígitos al capturar.
 - Enlace (decidido 2026-11-19, P10): `https://wa.me/52<10 dígitos>` en pestaña
   nueva (formato oficial `wa.me/<número internacional>`, faq.whatsapp.com).
-  Teléfono que no sean 10 dígitos: botón deshabilitado con aviso. No verificado:
-  qué hace WhatsApp con un número sin cuenta, y si México necesita `521`.
+  Teléfono que no sean 10 dígitos: botón deshabilitado con aviso. Verificado (2026-11-19, número real): `52` basta, no hace falta `521`.
+  No verificado: qué hace WhatsApp con un número sin cuenta.
 
 ### 3.7 Verificación
 Costos y límites vigentes de cualquier proveedor antes de comprometerse.

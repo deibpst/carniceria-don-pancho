@@ -50,8 +50,8 @@ Solo ejecuta quien administra Render (el desarrollador).
 6. Confirmar que están los 12 productos (los sembró el pre-deploy) y que el dueño
    ajusta precios y stock iniciales desde la app (precios del seed = lista del
    dueño; varían).
-7. Probar el WhatsApp con el teléfono real del dueño: **no verificado** si
-   México necesita `52` o `521` en `wa.me` (P10).
+7. Probar el WhatsApp con el teléfono real del dueño. Verificado (2026-11-19, con
+   un celular real): `wa.me/52<10 dígitos>` abre el chat, no hace falta `521` (P10).
 8. Instalar la PWA en la computadora de la carnicería (Chrome/Edge: ícono de
    instalar en la barra de direcciones) y abrirla sin conexión: debe abrir y
    mostrar "No se pudo conectar con el servidor" con Reintentar.
