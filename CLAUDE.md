@@ -25,6 +25,25 @@
 - `docs/standards.md`: estándares de calidad, UX y tests. Leerlo antes de
   implementar cualquier cosa; aplicar siempre la skill `ponytail`.
 
+## Antes de mergear a `master` (deploy automático a producción)
+
+`render.yaml` tiene `autoDeployTrigger: commit`: todo lo que llegue a `master`
+se despliega solo y corre `prisma migrate deploy` sobre la BD real (ver
+`docs/deploy.md`, P60). No hay staging ni CI. Cuando el usuario pida un merge a
+`master` (o un push a esa rama), **no lo hagas sin cumplir esto y mostrarle el
+resultado**:
+
+1. Trabajar en ramas; a `master` solo se llega por merge pedido por el usuario.
+2. Correr y que pasen: `bun run test` (API, requiere `bun run db:up`),
+   `bun run test:web` y `bun run typecheck` (más `bun run lint`).
+3. Si el cambio trae una migración nueva: pedir al usuario que haga **ese mismo
+   día** un export manual de Render (Recovery > Create export) antes del merge.
+4. Migraciones destructivas (borrar columnas o tablas) **en dos pasos**: primero
+   dejar de usar la columna en el código y desplegar; borrarla en un deploy
+   posterior.
+5. Antes de confirmar el merge, resumir al usuario: qué cambia, si hay
+   migración y si es destructiva.
+
 ## Decisiones ya tomadas (ver `1.md`)
 
 PWA instalable; BD relacional en la nube; JavaScript/TypeScript; móvil solo
