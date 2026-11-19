@@ -1,0 +1,32 @@
+{
+  "name": "carniceria-don-pancho",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "bun run --cwd apps/web dev",
+    "dev:api": "bun run --cwd apps/api dev",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:up": "docker compose up -d db",
+    "db:seed": "prisma db seed",
+    "auth:reset": "tsx prisma/auth-reset.mts",
+    "lint": "bun run --cwd apps/api lint && bun run --cwd apps/web lint",
+    "test": "bun run --cwd apps/api test",
+    "test:web": "bun run --cwd apps/web test",
+    "build": "prisma generate && bun run --cwd apps/web build",
+    "start": "bun run --cwd apps/api start",
+    "typecheck": "bun run --cwd apps/api typecheck && bun run --cwd apps/web typecheck"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10"
+  }
+}

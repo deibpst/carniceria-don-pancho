@@ -1,0 +1,52 @@
+import {
+  order,
+  orderSummary,
+  stockError,
+  type Order,
+  type OrderInput,
+  type StockShortage,
+} from '@don-pancho/contract'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { arrayOf, authed, ApiRequestError } from './client'
+import { invalidateProducts } from './products'
+
+export type OrderFilters = { customerId?: string; status?: string; from?: string; to?: string }
+
+export const useOrders = (f: OrderFilters) => {
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString()
+  return useQuery({
+    queryKey: ['orders', 'list', f],
+    queryFn: () => authed(`/orders${qs ? `?${qs}` : ''}`, arrayOf(orderSummary)),
+  })
+}
+
+/** `id` undefined (pantalla de orden nueva): no pide nada. */
+export const useOrder = (id: number | undefined) =>
+  useQuery({ queryKey: ['orders', 'detail', id], queryFn: () => authed(`/orders/${id}`, order), enabled: id !== undefined })
+
+/** Crear, editar y cancelar mueven stock, último precio y estados de cuenta: refrescan órdenes, estados y productos. */
+function useOrderMutation<V>(fn: (v: V) => Promise<Order>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['orders'] }), qc.invalidateQueries({ queryKey: ['statement'] }), invalidateProducts(qc)]),
+  })
+}
+
+export const useCreateOrder = () =>
+  useOrderMutation((body: OrderInput) => authed('/orders', order, { method: 'POST', body }))
+
+export const useUpdateOrder = () =>
+  useOrderMutation(({ id, ...body }: { id: number } & OrderInput) =>
+    authed(`/orders/${id}`, order, { method: 'PUT', body }),
+  )
+
+export const useCancelOrder = () =>
+  useOrderMutation((id: number) => authed(`/orders/${id}/cancel`, order, { method: 'POST' }))
+
+/** Faltantes si el error es STOCK_INSUFICIENTE (409); si no, null. La web reenvía con confirmOverstock si el usuario acepta. */
+export function stockShortages(e: unknown): StockShortage[] | null {
+  if (!(e instanceof ApiRequestError)) return null
+  const parsed = stockError.safeParse(e.body)
+  return parsed.success ? parsed.data.details : null
+}
