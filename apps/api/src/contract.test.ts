@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { decimalString, orderItemInput, phone, productCreate, stockAdjustInput } from "@don-pancho/contract";
+import { customer, customerCreate, decimalString, orderItemInput, phone, productCreate, stockAdjustInput } from "@don-pancho/contract";
 
 describe("contract primitives", () => {
   it("phone acepta exactamente 10 dígitos", () => {
     expect(phone.safeParse("5512345678").success).toBe(true);
     expect(phone.safeParse("551234567").success).toBe(false);
     expect(phone.safeParse("+525512345678").success).toBe(false);
+  });
+  it("customer (salida) acepta un teléfono inválido; customerCreate (entrada) no", () => {
+    const row = { id: 1, name: "Ana", phone: "123", createdAt: "2026-11-19T00:00:00.000Z", updatedAt: "2026-11-19T00:00:00.000Z" };
+    expect(customer.safeParse(row).success).toBe(true);
+    expect(customerCreate.safeParse({ name: "Ana", phone: "123" }).success).toBe(false);
   });
   it("decimalString rechaza notación flotante", () => {
     expect(decimalString.safeParse("12.500").success).toBe(true);

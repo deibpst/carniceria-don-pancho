@@ -1,0 +1,30 @@
+# Blueprint de Render (F6). La rama que despliega es la que se enlace al crear el servicio (master). Sin validar contra Render todavía: los nombres de campos salen de
+# render.com/docs/blueprint-spec; la anidación de envVars/fromDatabase se infirió. Ver docs/deploy.md.
+services:
+  - type: web
+    name: don-pancho
+    runtime: node # versiones fijadas en .node-version y .bun-version
+    plan: 0.5c-512mb # Starter
+    region: oregon # decidido por el usuario; no se puede cambiar después
+    autoDeployTrigger: commit # decidido por el usuario: cada push a la rama enlazada despliega (y migra la BD real)
+    buildCommand: bun install --frozen-lockfile && bun run build
+    # El seed solo siembra los 12 productos si la tabla está vacía (probado dos veces seguidas: la segunda lo omite).
+    preDeployCommand: bunx prisma migrate deploy && bunx prisma db seed
+    startCommand: node_modules/.bin/tsx apps/api/src/index.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: don-pancho-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SETUP_CODE
+        sync: false # lo escribe el dueño del servicio en el dashboard; nunca en el repo
+
+databases:
+  - name: don-pancho-db
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17" # igual que docker-compose (dev) y que las herramientas de backup
+    region: oregon
+    ipAllowList: [] # sin acceso externo (el usuario pidió no dejarlo abierto); para auth:reset o pg_dump local, añadir una IP en el dashboard

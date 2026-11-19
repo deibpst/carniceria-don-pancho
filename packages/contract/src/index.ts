@@ -51,7 +51,8 @@ export const accountUpdate = z
 export const authToken = z.object({ token: z.string() }); // salida de setup, login y account
 
 // ── Clientes ────────────────────────────────────────────────────────────────
-export const customer = z.object({ id, name: z.string(), phone, createdAt: isoDate, updatedAt: isoDate });
+// Salida permisiva: un teléfono viejo inválido no debe romper pantallas de lectura (la entrada sí exige 10 dígitos).
+export const customer = z.object({ id, name: z.string(), phone: z.string(), createdAt: isoDate, updatedAt: isoDate });
 export const customerCreate = z.object({ name: z.string().trim().min(1), phone });
 const notEmpty = (o: object) => Object.keys(o).length > 0; // PATCH vacío → 400
 export const customerUpdate = customerCreate.partial().refine(notEmpty, "Sin campos a actualizar");
