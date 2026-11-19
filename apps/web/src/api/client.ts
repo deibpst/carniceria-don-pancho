@@ -47,3 +47,18 @@ export async function request<T>(path: string, schema: Schema<T>, opts: Options 
 /** Mensaje para mostrar al usuario; sin respuesta de la API (red caída) usa uno genérico. */
 export const errorMessage = (e: unknown) =>
   e instanceof ApiRequestError ? e.body.message : 'No se pudo conectar con el servidor'
+
+/** Petición a una ruta protegida: manda Bearer y cierra sesión si la API responde NO_AUTENTICADO. */
+export const authed = <T>(path: string, schema: Schema<T>, opts: Omit<Options, 'protectedRoute'> = {}) =>
+  request(path, schema, { ...opts, protectedRoute: true })
+
+/** Lista de elementos del contrato (la web no depende de zod, así que no hay z.array aquí). */
+export const arrayOf = <T>(item: Schema<T>): Schema<T[]> => ({
+  parse(data) {
+    if (!Array.isArray(data)) throw new Error('Respuesta inesperada de la API')
+    return data.map((d) => item.parse(d))
+  },
+})
+
+/** Respuestas sin cuerpo (204). */
+export const noBody: Schema<void> = { parse: () => undefined }

@@ -1,5 +1,4 @@
-import Layout from '../components/Layout'
-import { logout } from '../auth/session'
+import { Navigate } from 'react-router'
 import { setMode, useIsWide, useMode } from '../mode'
 
 /** Un solo botón visible según el ancho (REQUIREMENTS §3.4): PC en pantalla ancha, Móvil en angosta. */
@@ -16,24 +15,7 @@ function ModePicker() {
   )
 }
 
+/** `/`: elegir modo; con modo elegido entra a Órdenes. */
 export default function HomePage() {
-  const mode = useMode()
-  return (
-    <Layout
-      actions={
-        <button className="button button-ghost" onClick={logout}>
-          Cerrar sesión
-        </button>
-      }
-    >
-      {mode === null ? (
-        <ModePicker />
-      ) : (
-        <section className="card">
-          <h1>Inicio</h1>
-          <p className="muted">Modo {mode === 'pc' ? 'PC' : 'Móvil'}.</p>
-        </section>
-      )}
-    </Layout>
-  )
+  return useMode() === null ? <ModePicker /> : <Navigate to="/ordenes" replace />
 }

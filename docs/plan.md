@@ -19,6 +19,7 @@ usuario decide, aquí solo hay opciones. Implementación siempre con `ponytail`
 - **F3 hecho** (`apps/web`, 18 tests en verde con `bun run test:web`): tokens
   CSS y tema claro/oscuro, `ThemeToggle`, capa `api/` con TanStack Query,
   skeletons, `useCanEdit()` y login/primer uso. Sin PWA (F6) ni pantallas (F4).
+- **F4 hecho** (`apps/web`, 62 tests en verde): clientes, productos/inventario (crear, editar, ajuste de stock), órdenes (listar con filtros, detalle, crear, editar, cancelar con confirmación en línea) y `/cuenta` (`PATCH /auth/account`). Flujo completo en PC; Móvil solo lectura (las rutas de edición redirigen a `/ordenes`). Rutas en P43. Sin PDF/WhatsApp (F5) ni PWA (F6).
 - Cómo correr tests: Docker arriba (`bun run db:up`), crear una vez la BD de
   pruebas `docker compose exec db createdb -U donpancho donpancho_test` y
   `bun run test`. Los tests nunca tocan la BD de desarrollo.
@@ -185,6 +186,10 @@ mes, año bisiesto, domingo 23:59 CDMX vs UTC).
 | P33 | `STOCK_INSUFICIENTE.details` | Confirmado por el usuario (2026-11-17): `requestedKg` = kg **netos** que saldrían (en crear, la suma de líneas del producto; en editar, solo el aumento); `availableKg` = stock antes del cambio. Solo cuenta un producto cuyo cambio es una salida y queda < 0; stock ya negativo sin salir más no pide confirmación |
 | P34 | Editar orden | Confirmado por el usuario (2026-11-17): reemplaza las líneas (ids de línea nuevos); `PUT` puede cambiar el cliente. Movimientos: crear y cancelar uno por línea; editar uno por producto con diferencia ≠ 0 |
 
+| P43 | Rutas y navegación (F4) | Decidido por el usuario (2026-11-19, opción A): ruta de layout protegida (`AppShell`) con barra de `NavLink` (Órdenes, Clientes, Productos, Cuenta solo en PC). Rutas: `/ordenes`, `/ordenes/nueva`, `/ordenes/:id`, `/ordenes/:id/editar`, `/clientes`, `/clientes/nuevo`, `/clientes/:id/editar`, `/productos`, `/cuenta`. `/` es el selector PC/Móvil y luego va a `/ordenes`. Formularios en rutas propias, sin modales. Rutas de edición bajo `EditOnly` (redirigen en Móvil). Añadidas por el desarrollador para productos (mismo criterio que clientes): `/productos/nuevo`, `/productos/:id/editar`, `/productos/:id/stock` |
+| P44 | `PATCH /auth/account` en la web | Decidido por el usuario (2026-11-19, opción A): pantalla `/cuenta` al final de F4, solo PC. `CONTRASENA_INCORRECTA` en el campo, sin logout (P40) |
+| P45 | `GET /orders` sin paginar | Decidido por el usuario (2026-11-19, opción A): la web siempre manda `from` = inicio del mes actual CDMX (editable) y filtros de cliente, estado y `hasta` (`to` = inicio del día siguiente). Sin cambios en API. Una orden fuera del rango solo sale al ampliar fechas. La conversión día CDMX→UTC usa `wall`/`instant`, movidos de la API a `packages/contract/src/cdmx.ts` para compartirlos |
+| P46 | Pantallas de F4 | Decidido por el usuario (2026-11-19): productos se crean y editan en la web (`PATCH`, P37); al elegir producto en la orden el precio se rellena con el último precio (P12), si no hay, con el del producto, y al enfocar el campo se selecciona todo el monto; borrar cliente y cancelar orden piden confirmación en la misma fila (sin modal ni `window.confirm`); el borrador (P6) solo aplica a orden nueva; el formulario no muestra totales (los calcula el servidor, P8). Detalle de implementación: el cliente creado con `?desdeOrden=1` se escribe en el borrador y se vuelve a `/ordenes/nueva` (en lugar de `?clienteId=N`) |
 | P42 | Breakpoint PC/Móvil | Decidido por el usuario (2026-11-17): `BREAKPOINT_PX = 1024` en `apps/web/src/mode.ts`. Criterio: iPhone Pro Max mide 430–440 px en vertical y ~956 girado (yesviz.com, sizzy.co; el 16 Pro Max tiene una fuente discordante; no se verificaron los Pro sin Max); PC más común 1920×1080, chicas 1280×720 (Statcounter, resolución de pantalla, no de ventana). Una ventana de PC bajo 1024 px cae en Móvil (límite ya aceptado en §3.4) |
 | P41 | Web (F3) | Decidido por el usuario (2026-11-17): router `react-router` 8.5.1 modo declarativo; tests de componentes con Vitest + jsdom + `@testing-library/react`; en dev Vite reenvía `/api/*` a `localhost:3000` quitando el prefijo (la web usa rutas relativas; el origen en producción se decide en F6); modo PC/Móvil: tras el login un solo botón visible por ancho, guardado en `sessionStorage` |
 
@@ -226,7 +231,7 @@ Correcciones de la revisión de código (2026-11-17):
 
 Hallazgos de la revisión **sin resolver** (requieren decisión o son de fases posteriores):
 
-- `GET /orders` sin paginar ni límite de fechas (trae todas las líneas para calcular totales).
+- `GET /orders` sin paginar: la web lo mitiga con ventana de fechas por defecto (P45); la API sigue sin límite.
 - Despliegue (F6): `build` no corre `prisma generate` (el cliente está en `.gitignore`) y `tsc` emite los tests en `dist`; versión de Node de Render sin verificar.
 
 ### PENDIENTE

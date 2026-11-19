@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import { useAuthStatus, useLogin, useSetup } from '../api/auth'
 import { errorMessage } from '../api/client'
 import Field from '../components/Field'
+import FormError from '../components/FormError'
 import Layout from '../components/Layout'
 
 const values = (e: FormEvent<HTMLFormElement>) => {
@@ -9,13 +10,6 @@ const values = (e: FormEvent<HTMLFormElement>) => {
   const f = new FormData(e.currentTarget)
   return (name: string) => String(f.get(name) ?? '')
 }
-
-const FormError = ({ error }: { error: unknown }) =>
-  error ? (
-    <p role="alert" className="error">
-      {errorMessage(error)}
-    </p>
-  ) : null
 
 function LoginForm() {
   const login = useLogin()

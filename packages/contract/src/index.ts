@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export { instant, wall } from "./cdmx";
+
 // ── Primitivas ──────────────────────────────────────────────────────────────
 /** Teléfono: 10 dígitos, sin código de país (la app antepone +52 para WhatsApp). */
 export const phone = z.string().regex(/^\d{10}$/, "Debe tener 10 dígitos");
@@ -106,9 +108,17 @@ export const statement = z.object({
 export type SetupInput = z.infer<typeof setupInput>;
 export type LoginInput = z.infer<typeof loginInput>;
 export type Period = z.infer<typeof period>;
+export type Category = z.infer<typeof category>;
 export type Customer = z.infer<typeof customer>;
+export type CustomerCreate = z.infer<typeof customerCreate>;
 export type Product = z.infer<typeof product>;
+export type ProductCreate = z.infer<typeof productCreate>;
+export type StockAdjustInput = z.infer<typeof stockAdjustInput>;
+export type LastPrice = z.infer<typeof lastPrice>;
 export type Order = z.infer<typeof order>;
+export type OrderSummary = z.infer<typeof orderSummary>;
 export type OrderInput = z.infer<typeof orderInput>;
+export type StockShortage = z.infer<typeof stockShortage>;
+export type AccountUpdate = z.infer<typeof accountUpdate>;
 export type Statement = z.infer<typeof statement>;
 export type ApiError = z.infer<typeof apiError>;

@@ -1,7 +1,7 @@
-import { authStatus, authToken, type LoginInput, type SetupInput } from '@don-pancho/contract'
+import { authStatus, authToken, type AccountUpdate, type LoginInput, type SetupInput } from '@don-pancho/contract'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { token } from '../auth/session'
-import { request } from './client'
+import { authed, request } from './client'
 
 const statusKey = ['auth', 'status'] as const
 
@@ -22,5 +22,12 @@ export function useSetup() {
 export const useLogin = () =>
   useMutation({
     mutationFn: (input: LoginInput) => request('/auth/login', authToken, { method: 'POST', body: input }),
+    onSuccess: (r) => token.set(r.token),
+  })
+
+/** Cambia usuario y/o contraseña. El token nuevo reemplaza al anterior (P20). CONTRASENA_INCORRECTA (403) no cierra sesión (P40). */
+export const useUpdateAccount = () =>
+  useMutation({
+    mutationFn: (input: AccountUpdate) => authed('/auth/account', authToken, { method: 'PATCH', body: input }),
     onSuccess: (r) => token.set(r.token),
   })

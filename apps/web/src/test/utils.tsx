@@ -14,7 +14,10 @@ export const renderApp = (ui: ReactElement, route = '/') =>
 /** fetch falso: `routes` mapea "MÉTODO /ruta" a [status, cuerpo]. */
 export const stubApi = (routes: Record<string, [number, unknown]>) => {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    const hit = routes[`${init?.method ?? 'GET'} ${url.replace(/^\/api/, '')}`]
+    const path = url.replace(/^\/api/, '')
+    const method = init?.method ?? 'GET'
+    // Sin coincidencia exacta se ignora la query (los filtros llevan fechas que cambian).
+    const hit = routes[`${method} ${path}`] ?? routes[`${method} ${path.split('?')[0]}`]
     if (!hit) throw new Error(`fetch sin stub: ${init?.method ?? 'GET'} ${url}`)
     return Promise.resolve(new Response(JSON.stringify(hit[1]), { status: hit[0] }))
   })
@@ -25,7 +28,7 @@ export const stubApi = (routes: Record<string, [number, unknown]>) => {
 /** Botones de editar, borrar o guardar (estándares: en Móvil no deben existir, ni deshabilitados). */
 export const editControls = (root: HTMLElement) =>
   [...root.querySelectorAll('button, [role="button"], a')].filter((el) =>
-    /editar|borrar|eliminar|guardar|cancelar orden|nuevo|agregar|crear/i.test(
+    /editar|borrar|eliminar|guardar|cancelar orden|ajustar|descartar|nuev[oa]|agregar|crear|otra línea|quitar/i.test(
       `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
     ),
   )
