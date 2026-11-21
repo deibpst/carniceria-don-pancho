@@ -18,6 +18,12 @@ export default function ProductsPage() {
           <Link className="button" to="/productos/nuevo">
             Nuevo producto
           </Link>
+          <Link className="button button-ghost" to="/animales">
+            Animales
+          </Link>
+          <Link className="button button-ghost" to="/productos/llegada">
+            Registrar llegada
+          </Link>
         </div>
       )}
       {products.isPending ? (

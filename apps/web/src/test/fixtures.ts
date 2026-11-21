@@ -1,4 +1,4 @@
-import type { Customer, CustomerListItem, Order, OrderSummary, Payment, Product, Statement } from '@don-pancho/contract'
+import type { Animal, Customer, CustomerListItem, Order, OrderSummary, Payment, Product, Statement } from '@don-pancho/contract'
 
 const stamp = { createdAt: '2026-11-10T18:00:00.000Z', updatedAt: '2026-11-10T18:00:00.000Z' }
 
@@ -65,6 +65,18 @@ export const orderPiece: Order = {
 }
 export const statementPiece: Statement = { ...statementA, orders: [orderPiece], total: '2760.00', payments: [], balance: '2760.00' }
 
+export const pezcuezo: Product = { id: 9, name: 'Pezcuezo de becerro', category: 'RES_CARNE', price: '120.00', stockKg: '0.000', countsPieces: true, stockPieces: 0, ...stamp }
+export const cuartoDelantero: Product = { id: 10, name: 'Cuarto delantero', category: 'RES_CARNE', price: '90.00', stockKg: '0.000', countsPieces: true, stockPieces: 0, ...stamp }
+export const becerro: Animal = {
+  id: 5,
+  name: 'Becerro',
+  pieces: [
+    { productId: 9, quantity: 1, productName: 'Pezcuezo de becerro' },
+    { productId: 10, quantity: 2, productName: 'Cuarto delantero' },
+  ],
+  ...stamp,
+}
+
 /** Respuestas base para renderizar cualquier pantalla con datos. */
 export const baseRoutes: Record<string, [number, unknown]> = {
   'GET /customers': [200, [customerListA]],
@@ -74,4 +86,5 @@ export const baseRoutes: Record<string, [number, unknown]> = {
   'GET /orders': [200, [summaryA]],
   'GET /orders/3': [200, orderA],
   'GET /customers/1/statement': [200, statementA],
+  'GET /animals': [200, [becerro]],
 }

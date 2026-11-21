@@ -33,6 +33,10 @@ const editRoutes = [
   '/productos/nuevo',
   '/productos/7/editar',
   '/productos/7/stock',
+  '/productos/llegada',
+  '/animales',
+  '/animales/nuevo',
+  '/animales/5/editar',
   '/cuenta',
 ]
 
@@ -65,7 +69,7 @@ describe('Móvil sin controles de edición', () => {
 })
 
 describe('skeletons', () => {
-  it.each([...listRoutes.map(([r]) => r), '/clientes/1/editar', '/productos/7/editar', '/productos/7/stock'])(
+  it.each([...listRoutes.map(([r]) => r), '/clientes/1/editar', '/productos/7/editar', '/productos/7/stock', '/productos/llegada', '/animales', '/animales/nuevo', '/animales/5/editar'])(
     '%s muestra skeleton, no spinner, mientras carga',
     (route) => {
       mode.set('pc')

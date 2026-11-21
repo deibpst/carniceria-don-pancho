@@ -28,7 +28,7 @@ export const stubApi = (routes: Record<string, [number, unknown]>) => {
 /** Botones de editar, borrar o guardar (estándares: en Móvil no deben existir, ni deshabilitados). */
 export const editControls = (root: HTMLElement) =>
   [...root.querySelectorAll('button, [role="button"], a')].filter((el) =>
-    /editar|borrar|eliminar|guardar|cancelar orden|ajustar|descartar|nuev[oa]|agregar|crear|otra línea|quitar|descargar|whatsapp|registrar|anular/i.test(
+    /editar|borrar|eliminar|guardar|cancelar orden|ajustar|descartar|nuev[oa]|agregar|crear|otra línea|quitar|descargar|whatsapp|animales|llegada|registrar|anular/i.test(
       `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
     ),
   )

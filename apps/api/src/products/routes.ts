@@ -13,7 +13,7 @@ import { lockProducts } from "../orders/stock.js";
 type Tx = Prisma.TransactionClient;
 
 // Mapeo explícito; Decimal sale como string con la escala de la columna (2 y 3).
-const toProduct = (p: Row): Product => ({
+export const toProduct = (p: Row): Product => ({
   id: p.id,
   name: p.name,
   category: p.category,

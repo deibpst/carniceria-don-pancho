@@ -1,5 +1,6 @@
 import express from "express";
 import type { PrismaClient } from "./generated/prisma/client.js";
+import { animalsRouter } from "./animals/routes.js";
 import { requireAuth } from "./auth/middleware.js";
 import { authRouter } from "./auth/routes.js";
 import { customersRouter } from "./customers/routes.js";
@@ -28,6 +29,7 @@ export function createApp(deps: AppDeps) {
   app.use("/customers", statementRouter(deps.prisma, now));
   app.use("/products", productsRouter(deps.prisma));
   app.use("/orders", ordersRouter(deps.prisma, now));
+  app.use("/animals", animalsRouter(deps.prisma));
   app.use(errorHandler);
   return app;
 }
