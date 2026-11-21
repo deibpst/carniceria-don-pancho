@@ -12,6 +12,9 @@ beforeAll(async () => {
 afterAll(() => api.close());
 beforeEach(async () => {
   // Orden por las FK Restrict.
+  await api.prisma.payment.deleteMany();
+  await api.prisma.animalPiece.deleteMany();
+  await api.prisma.animal.deleteMany();
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();
@@ -30,6 +33,17 @@ async function make(name: string, category = "RES_CARNE", price = "100") {
 }
 const names = (r: { body: unknown }) => (r.body as unknown as { name: string }[]).map((p) => p.name);
 const stockOf = async (id: number) => (await api.prisma.product.findUniqueOrThrow({ where: { id } })).stockKg.toFixed(3);
+const piecesOf = async (id: number) => (await api.prisma.product.findUniqueOrThrow({ where: { id } })).stockPieces;
+const modeOf = async (id: number) => (await api.prisma.product.findUniqueOrThrow({ where: { id } })).countsPieces;
+/** Producto directo en BD con modo y stock iniciales. */
+const mk = async (countsPieces: boolean, stock: { stockKg?: string; stockPieces?: number } = {}) =>
+  (await api.prisma.product.create({ data: { name: "Pezcuezo", category: "RES_CARNE", price: "120", countsPieces, ...stock } })).id;
+const patch = (id: number, body: unknown) => api.call("PATCH", `/products/${id}`, body, token);
+/** Movimientos del producto: [deltaKg, deltaPieces, motivo]. */
+const movesOf = async (productId: number) =>
+  (await api.prisma.stockMovement.findMany({ where: { productId }, orderBy: { id: "asc" } })).map(
+    (m) => [m.deltaKg.toFixed(3), m.deltaPieces, m.reason] as const,
+  );
 
 /** Orden directa en BD (sin pasar por /orders, no mueve stock): una línea por entrada [productId, unitPrice]. */
 async function seedOrder(lines: [number, string][], status: "ACTIVA" | "CANCELADA" = "ACTIVA") {
@@ -68,6 +82,24 @@ describe("POST /products", () => {
     expect(product.safeParse(r.body).success).toBe(true);
     expect(r.body).toMatchObject({ name: "Lomo", category: "RES_CARNE", price: "140.50", stockKg: "0.000" });
     expect(r.body).not.toHaveProperty("deletedAt");
+  });
+
+  it("countsPieces: por defecto apagado; encendido se guarda y arranca con 0 piezas", async () => {
+    const off = await post({ name: "Lomo", category: "RES_CARNE", price: "100" });
+    expect(off.body).toMatchObject({ countsPieces: false, stockPieces: 0 });
+    const on = await post({ name: "Pezcuezo", category: "RES_CARNE", price: "120", countsPieces: true });
+    expect(on.status).toBe(201);
+    expect(product.safeParse(on.body).success).toBe(true);
+    expect(on.body).toMatchObject({ countsPieces: true, stockPieces: 0, stockKg: "0.000" });
+    expect((await post({ name: "x", category: "POLLO", price: "1", countsPieces: "si" })).status).toBe(400);
+  });
+
+  it("CORTES_PREMIUM se crea → 201 y va al final del orden por categoría", async () => {
+    const r = await post({ name: "Rib eye", category: "CORTES_PREMIUM", price: "300" });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ category: "CORTES_PREMIUM" });
+    await make("Chorizo", "EMBUTIDOS");
+    expect(names(await list())).toEqual(["Chorizo", "Rib eye"]);
   });
 
   it.each([
@@ -204,6 +236,189 @@ describe("POST /products/:id/stock-adjust", () => {
 
   it("id inválido → 400 VALIDACION", async () => {
     expect((await adjust("abc" as unknown as number, { deltaKg: "1" })).status).toBe(400);
+  });
+});
+
+describe("PATCH /products/:id — cambiar el modo por pieza", () => {
+  const BLOCK = "Ajusta el stock a 0 antes de cambiar el modo";
+
+  it("sin stock en la unidad actual se enciende y se apaga (por kg ↔ por pieza)", async () => {
+    const id = await mk(false);
+    const on = await patch(id, { countsPieces: true });
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ countsPieces: true });
+    expect(product.safeParse(on.body).success).toBe(true);
+    expect((await patch(id, { countsPieces: false })).body).toMatchObject({ countsPieces: false });
+  });
+
+  it("por kg con stockKg ≠ 0 → 409 MODO_CON_STOCK y no cambia nada", async () => {
+    const id = await mk(false, { stockKg: "2.5" });
+    const r = await patch(id, { countsPieces: true, name: "Nuevo" });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("MODO_CON_STOCK");
+    expect(r.body.message).toBe(BLOCK);
+    expect(await modeOf(id)).toBe(false);
+    expect(await api.prisma.product.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: "Pezcuezo" }); // el PATCH entero se revierte
+  });
+
+  it("por kg con stockKg negativo también bloquea (≠ 0)", async () => {
+    const id = await mk(false, { stockKg: "-1" });
+    expect((await patch(id, { countsPieces: true })).body.code).toBe("MODO_CON_STOCK");
+  });
+
+  it("por pieza con stockPieces ≠ 0 → 409 MODO_CON_STOCK; solo cuenta la unidad ACTUAL (stockKg congelado ≠ 0 no bloquea)", async () => {
+    const withPieces = await mk(true, { stockPieces: 3 });
+    const r = await patch(withPieces, { countsPieces: false });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("MODO_CON_STOCK");
+    expect(await modeOf(withPieces)).toBe(true);
+    const frozenKg = await mk(true, { stockKg: "4", stockPieces: 0 });
+    expect((await patch(frozenKg, { countsPieces: false })).status).toBe(200);
+    // y al revés: por kg con piezas sobrantes de antes, solo importa stockKg
+    const leftoverPieces = await mk(false, { stockPieces: 5 });
+    expect((await patch(leftoverPieces, { countsPieces: true })).status).toBe(200);
+  });
+
+  it("PATCH que no cambia el modo nunca se bloquea: solo precio, o el mismo valor de countsPieces", async () => {
+    const kg = await mk(false, { stockKg: "9" });
+    const pz = await mk(true, { stockPieces: 4 });
+    await api.prisma.animal.create({ data: { name: "Becerro", pieces: { create: [{ productId: pz, quantity: 1 }] } } });
+    expect((await patch(kg, { price: "130" })).status).toBe(200);
+    expect((await patch(kg, { countsPieces: false })).status).toBe(200);
+    expect((await patch(pz, { price: "130" })).status).toBe(200);
+    expect((await patch(pz, { countsPieces: true, name: "Cuarto" })).body).toMatchObject({ name: "Cuarto", countsPieces: true });
+    expect([await stockOf(kg), await piecesOf(pz)]).toEqual(["9.000", 4]); // nunca se reinicia nada
+  });
+
+  it("apagar un producto que es pieza de un animal → 409 PRODUCTO_EN_ANIMAL; encenderlo o apagar otro, no", async () => {
+    const pz = await mk(true, { stockPieces: 0 });
+    const free = await mk(true);
+    await api.prisma.animal.create({ data: { name: "Becerro", pieces: { create: [{ productId: pz, quantity: 2 }] } } });
+    const r = await patch(pz, { countsPieces: false });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("PRODUCTO_EN_ANIMAL");
+    expect(await modeOf(pz)).toBe(true);
+    expect((await patch(free, { countsPieces: false })).status).toBe(200);
+  });
+
+  it("con stock ≠ 0 y en un animal, gana PRODUCTO_EN_ANIMAL (ajustar el stock a 0 no lo arregla)", async () => {
+    const pz = await mk(true, { stockPieces: 2 });
+    await api.prisma.animal.create({ data: { name: "Becerro", pieces: { create: [{ productId: pz, quantity: 1 }] } } });
+    const r = await patch(pz, { countsPieces: false });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("PRODUCTO_EN_ANIMAL");
+    expect(await modeOf(pz)).toBe(true);
+  });
+
+  it("carrera: cambiar el modo mientras entra un ajuste nunca termina con el stock en la unidad equivocada", async () => {
+    const id = await mk(true, { stockPieces: 0 });
+    const [p, a] = await Promise.all([patch(id, { countsPieces: false }), adjust(id, { deltaPieces: 3 })]);
+    // O el ajuste entra primero (stock 3 → el cambio se bloquea) o cambia el modo primero (el ajuste en piezas se rechaza).
+    expect([p.status, a.status]).toSatisfy((s: number[]) => (s[0] === 409 && s[1] === 200) || (s[0] === 200 && s[1] === 400));
+    expect(await piecesOf(id)).toBe(a.status === 200 ? 3 : 0);
+  });
+});
+
+describe("POST /products/:id/stock-adjust — por pieza", () => {
+  it("producto por pieza + deltaPieces: suma/resta piezas (puede quedar negativo), movimiento con deltaKg 0", async () => {
+    const id = await mk(true, { stockKg: "2" });
+    const a = await adjust(id, { deltaPieces: 5, note: "llegó pezcuezo" });
+    expect(a.status).toBe(200);
+    expect(product.safeParse(a.body).success).toBe(true);
+    expect(a.body).toMatchObject({ stockPieces: 5, stockKg: "2.000" });
+    expect((await adjust(id, { deltaPieces: -7 })).body).toMatchObject({ stockPieces: -2 });
+    expect(await movesOf(id)).toEqual([
+      ["0.000", 5, "AJUSTE_MANUAL"],
+      ["0.000", -7, "AJUSTE_MANUAL"],
+    ]);
+    expect((await api.prisma.stockMovement.findFirstOrThrow({ where: { productId: id } })).note).toBe("llegó pezcuezo");
+  });
+
+  it("producto por kg + deltaPieces → 400 y no cambia nada; deltaKg sigue igual (deltaPieces 0 en el movimiento)", async () => {
+    const id = await mk(false);
+    const r = await adjust(id, { deltaPieces: 2 });
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe("VALIDACION");
+    expect([await piecesOf(id), await api.prisma.stockMovement.count()]).toEqual([0, 0]);
+    expect((await adjust(id, { deltaKg: "3.5" })).body).toMatchObject({ stockKg: "3.500" });
+    expect(await movesOf(id)).toEqual([["3.500", 0, "AJUSTE_MANUAL"]]);
+  });
+
+  it("por pieza + deltaKg con stockKg 0 → 400 (no hay kg de órdenes anteriores)", async () => {
+    const id = await mk(true);
+    for (const deltaKg of ["1", "-1"]) {
+      const r = await adjust(id, { deltaKg });
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+    }
+    expect(await api.prisma.stockMovement.count()).toBe(0);
+  });
+
+  it("por pieza + deltaKg solo HACIA 0: exacto y parcial valen (positivo o negativo); cruzar el 0, alejarse o pasarse → 400", async () => {
+    const pos = await mk(true, { stockKg: "5" });
+    expect((await adjust(pos, { deltaKg: "-2" })).body).toMatchObject({ stockKg: "3.000" }); // parcial
+    expect((await adjust(pos, { deltaKg: "-3" })).body).toMatchObject({ stockKg: "0.000" }); // exacto: llega a 0
+    expect(await movesOf(pos)).toEqual([
+      ["-2.000", 0, "AJUSTE_MANUAL"],
+      ["-3.000", 0, "AJUSTE_MANUAL"],
+    ]);
+    const neg = await mk(true, { stockKg: "-4" });
+    expect((await adjust(neg, { deltaKg: "4" })).body).toMatchObject({ stockKg: "0.000" });
+
+    const some = await mk(true, { stockKg: "5" });
+    for (const deltaKg of ["-5.001", "-6", "1", "0.001"]) {
+      const r = await adjust(some, { deltaKg });
+      expect(r.status, deltaKg).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+    }
+    expect(await stockOf(some)).toBe("5.000");
+    expect(await movesOf(some)).toEqual([]);
+    const negSome = await mk(true, { stockKg: "-2" });
+    for (const deltaKg of ["-1", "2.5"]) expect((await adjust(negSome, { deltaKg })).status, deltaKg).toBe(400);
+    expect(await stockOf(negSome)).toBe("-2.000");
+  });
+
+  it("deltaPieces que sale del rango Int32 → 400 VALIDACION (no 500) y no cambia nada; el borde exacto sí vale", async () => {
+    const max = 2_147_483_647;
+    const big = await mk(true);
+    for (const deltaPieces of [3_000_000_000, -3_000_000_000, max + 1]) {
+      const r = await adjust(big, { deltaPieces });
+      expect(r.status, String(deltaPieces)).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+    }
+    const top = await mk(true, { stockPieces: max });
+    const over = await adjust(top, { deltaPieces: 1 });
+    expect(over.status).toBe(400);
+    expect(over.body.message).toMatch(/piezas/);
+    const bottom = await mk(true, { stockPieces: -max - 1 });
+    expect((await adjust(bottom, { deltaPieces: -1 })).status).toBe(400);
+    expect([await piecesOf(big), await piecesOf(top), await piecesOf(bottom)]).toEqual([0, max, -max - 1]);
+    expect(await api.prisma.stockMovement.count()).toBe(0);
+    const edge = await mk(true, { stockPieces: max - 1 });
+    expect((await adjust(edge, { deltaPieces: 1 })).body).toMatchObject({ stockPieces: max });
+    expect((await adjust(top, { deltaPieces: -max })).body).toMatchObject({ stockPieces: 0 });
+  });
+
+  it("ambos campos o ninguno (contrato) → 400", async () => {
+    const id = await mk(true, { stockKg: "5" });
+    expect((await adjust(id, { deltaKg: "-1", deltaPieces: 1 })).status).toBe(400);
+    expect((await adjust(id, { note: "x" })).status).toBe(400);
+    expect((await adjust(id, { deltaPieces: 0 })).status).toBe(400);
+    expect((await adjust(id, { deltaPieces: 1.5 })).status).toBe(400);
+  });
+
+  it("dos ajustes de kg hacia 0 en paralelo no cruzan el 0 (chequeo + incremento atómicos)", async () => {
+    const id = await mk(true, { stockKg: "5" });
+    const rs = await Promise.all([adjust(id, { deltaKg: "-4" }), adjust(id, { deltaKg: "-4" })]);
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(await stockOf(id)).toBe("1.000");
+  });
+
+  it("ajustes de piezas simultáneos no pierden ninguno", async () => {
+    const id = await mk(true);
+    await Promise.all(Array.from({ length: 8 }, () => adjust(id, { deltaPieces: 1 })));
+    expect(await piecesOf(id)).toBe(8);
+    expect(await api.prisma.stockMovement.count({ where: { productId: id } })).toBe(8);
   });
 });
 

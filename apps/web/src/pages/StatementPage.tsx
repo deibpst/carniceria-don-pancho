@@ -8,7 +8,7 @@ import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
 import { BUSINESS } from '../lib/business'
-import { periodLabelText } from '../lib/labels'
+import { periodLabelText, qtyLabel } from '../lib/labels'
 import { formatDay, moneyGrouped, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { useCanEdit } from '../mode'
@@ -97,18 +97,49 @@ export default function StatementPage() {
                 <div className="row-main">
                   <span>{l.productName}</span>
                   <span className="muted">
-                    {l.kg} kg × {moneyGrouped(l.unitPrice)}
+                    {qtyLabel(l)} × {moneyGrouped(l.unitPrice)}
                   </span>
                 </div>
                 <span>{moneyGrouped(l.lineTotal)}</span>
               </li>
             )),
+            <li key={`${o.id}-saldo`} className="row">
+              <span className="muted">
+                Abonado {moneyGrouped(o.paid)} · Pendiente {moneyGrouped(o.pending)}
+              </span>
+            </li>,
           ])}
           <li className="row">
             <strong>Total del periodo</strong>
             <strong>{moneyGrouped(statement.data.total)}</strong>
           </li>
         </ul>
+      )}
+      {statement.isSuccess && (
+        <>
+          <h2>Abonos del periodo</h2>
+          <ul className="list">
+            {statement.data.payments.length === 0 && <li className="muted">Sin abonos en este periodo.</li>}
+            {statement.data.payments.map((p) => (
+              <li key={p.id} className="row">
+                <div className="row-main">
+                  <span>
+                    {formatDay(p.paidAt)} · Abono a orden #{p.orderId} ({p.order.concept}, {formatDay(p.order.createdAt)})
+                  </span>
+                  {p.voidedAt && <span className="muted">Anulado: {p.voidReason}</span>}
+                </div>
+                <div className="row-main">
+                  <strong>{p.voidedAt ? <s>{moneyGrouped(p.amount)}</s> : moneyGrouped(p.amount)}</strong>
+                  <span className="muted">Pendiente de la orden {moneyGrouped(p.order.pending)}</span>
+                </div>
+              </li>
+            ))}
+            <li className="row">
+              <strong>Saldo pendiente total</strong>
+              <strong>{moneyGrouped(statement.data.balance)}</strong>
+            </li>
+          </ul>
+        </>
       )}
     </section>
   )

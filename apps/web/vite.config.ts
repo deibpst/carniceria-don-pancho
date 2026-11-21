@@ -37,9 +37,9 @@ export default defineConfig({
     }),
   ],
   server: {
-    // La web llama siempre a rutas relativas /api/*; en dev Vite las manda a la API sin el prefijo.
+    // La web llama siempre a rutas relativas /api/*; la API cuelga de /api (mismo origen, F6), así que el proxy conserva el prefijo.
     proxy: {
-      '/api': { target: 'http://localhost:3000', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') },
+      '/api': { target: 'http://localhost:3000', changeOrigin: true },
     },
   },
   test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },

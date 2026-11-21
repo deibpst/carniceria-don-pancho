@@ -4,6 +4,8 @@ import {
   stockError,
   type Order,
   type OrderInput,
+  type PaymentInput,
+  type PaymentVoidInput,
   type StockShortage,
 } from '@don-pancho/contract'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -24,12 +26,21 @@ export const useOrders = (f: OrderFilters) => {
 export const useOrder = (id: number | undefined) =>
   useQuery({ queryKey: ['orders', 'detail', id], queryFn: () => authed(`/orders/${id}`, order), enabled: id !== undefined })
 
-/** Crear, editar y cancelar mueven stock, último precio y estados de cuenta: refrescan órdenes, estados y productos. */
+/**
+ * Crear, editar, cancelar y abonar mueven stock, último precio, saldos y estados de cuenta:
+ * refrescan órdenes, clientes (saldo pendiente), estados y productos.
+ */
 function useOrderMutation<V>(fn: (v: V) => Promise<Order>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['orders'] }), qc.invalidateQueries({ queryKey: ['statement'] }), invalidateProducts(qc)]),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['orders'] }),
+        qc.invalidateQueries({ queryKey: ['customers'] }),
+        qc.invalidateQueries({ queryKey: ['statement'] }),
+        invalidateProducts(qc),
+      ]),
   })
 }
 
@@ -43,6 +54,17 @@ export const useUpdateOrder = () =>
 
 export const useCancelOrder = () =>
   useOrderMutation((id: number) => authed(`/orders/${id}/cancel`, order, { method: 'POST' }))
+
+/** Ambas responden con la orden ya actualizada (abonado, pendiente y abonos). */
+export const useAddPayment = () =>
+  useOrderMutation(({ id, ...body }: { id: number } & PaymentInput) =>
+    authed(`/orders/${id}/payments`, order, { method: 'POST', body }),
+  )
+
+export const useVoidPayment = () =>
+  useOrderMutation(({ id, paymentId, ...body }: { id: number; paymentId: number } & PaymentVoidInput) =>
+    authed(`/orders/${id}/payments/${paymentId}/void`, order, { method: 'POST', body }),
+  )
 
 /** Faltantes si el error es STOCK_INSUFICIENTE (409); si no, null. La web reenvía con confirmOverstock si el usuario acepta. */
 export function stockShortages(e: unknown): StockShortage[] | null {

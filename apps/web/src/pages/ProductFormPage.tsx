@@ -20,7 +20,12 @@ function ProductForm({ initial }: { initial?: Product }) {
       onSubmit={(e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
-        const body = { name: String(f.get('name')), category: String(f.get('category')) as Category, price: String(f.get('price')).trim() }
+        const body = {
+          name: String(f.get('name')),
+          category: String(f.get('category')) as Category,
+          price: String(f.get('price')).trim(),
+          countsPieces: f.has('countsPieces'), // el checkbox solo viaja en el formulario si está marcado
+        }
         const done = { onSuccess: () => navigate('/productos') }
         if (initial) update.mutate({ id: initial.id, ...body }, done)
         else create.mutate(body, done)
@@ -36,6 +41,7 @@ function ProductForm({ initial }: { initial?: Product }) {
         ))}
       </SelectField>
       <Field label="Precio por kg" name="price" defaultValue={initial?.price} inputMode="decimal" autoComplete="off" />
+      <Field label="Se cuenta por pieza" name="countsPieces" type="checkbox" required={false} defaultChecked={initial?.countsPieces ?? false} />
       <FormError error={create.error ?? update.error} />
       <button className="button" disabled={pending}>
         {pending ? 'Guardando…' : 'Guardar producto'}

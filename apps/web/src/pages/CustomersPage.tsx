@@ -4,6 +4,7 @@ import { useCustomers, useDeleteCustomer } from '../api/customers'
 import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
+import { money } from '../lib/labels'
 import { useCanEdit } from '../mode'
 
 export default function CustomersPage() {
@@ -53,6 +54,7 @@ export default function CustomersPage() {
               <div className="row-main">
                 <strong>{c.name}</strong>
                 <span className="muted">{c.phone}</span>
+                <span className="muted">Saldo pendiente {money(c.pending)}</span>
               </div>
               <div className="row-actions">
                 <Link className="button button-ghost" to={`/clientes/${c.id}/estado-de-cuenta`}>

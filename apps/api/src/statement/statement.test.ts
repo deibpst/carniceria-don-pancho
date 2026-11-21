@@ -15,6 +15,9 @@ beforeAll(async () => {
 afterAll(() => api.close());
 beforeEach(async () => {
   // Orden por las FK Restrict.
+  await api.prisma.payment.deleteMany();
+  await api.prisma.animalPiece.deleteMany();
+  await api.prisma.animal.deleteMany();
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();
@@ -120,5 +123,60 @@ describe("GET /customers/:id/statement", () => {
       expect(r.body.code).toBe("NO_ENCONTRADO");
     }
     expect((await api.call("GET", "/customers/abc/statement?period=week", undefined, token)).status).toBe(400);
+  });
+});
+
+describe("abonos en el estado de cuenta", () => {
+  const pay = (orderId: number, amount: string, paidAt: string, extra: { voidedAt?: Date; voidReason?: string } = {}) =>
+    api.prisma.payment.create({ data: { orderId, amount, paidAt: new Date(paidAt), ...extra } });
+
+  it("abonos del periodo por fecha del abono: de órdenes de periodos anteriores, anulados y de canceladas; saldo = todas las ACTIVA", async () => {
+    const c = await mkCustomer("Ana");
+    const other = await mkCustomer("Beto");
+    const p = await mkProduct();
+    await mkOrder(c, p, "1", "100", "2026-01-05T12:00:00.000Z"); // 100.00, sin abonos, mucho antes
+    const old = await mkOrder(c, p, "1", "100", "2026-10-01T12:00:00.000Z"); // 100.00
+    const cur = await mkOrder(c, p, "2", "100", "2026-11-17T12:00:00.000Z"); // 200.00, en el periodo
+    const cancelled = await mkOrder(c, p, "1", "100", "2026-11-17T13:00:00.000Z", true);
+    const theirs = await mkOrder(other, p, "1", "100", "2026-11-17T12:00:00.000Z");
+
+    const a2 = await pay(old, "30", "2026-11-17T12:00:00.000Z"); // orden vieja, abono en el periodo
+    const a3 = await pay(cur, "50", "2026-11-17T12:00:00.000Z"); // mismo instante: desempata por id
+    const a1 = await pay(cur, "20", "2026-11-16T06:00:00.000Z", { voidedAt: new Date(), voidReason: "Error" }); // from incluido, anulado
+    await pay(cur, "10", "2026-11-23T06:00:00.000Z"); // = to → fuera
+    await pay(cur, "5", "2026-11-16T05:59:59.999Z"); // justo antes → fuera
+    const a4 = await pay(cancelled, "40", "2026-11-18T01:00:00.000Z", { voidedAt: new Date(), voidReason: `Orden #${cancelled} cancelada` });
+    await pay(theirs, "99", "2026-11-17T12:00:00.000Z"); // otro cliente
+
+    const r = await get(c);
+    expect(statement.safeParse(r.body).success).toBe(true);
+    const s = asStatement(r);
+    expect(s.payments.map((x) => x.id)).toEqual([a1.id, a2.id, a3.id, a4.id]); // paidAt asc, luego id
+    expect(s.payments.map((x) => [x.orderId, x.amount, x.voidReason])).toEqual([
+      [cur, "20.00", "Error"],
+      [old, "30.00", null],
+      [cur, "50.00", null],
+      [cancelled, "40.00", `Orden #${cancelled} cancelada`],
+    ]);
+    expect(s.payments[0]?.voidedAt).not.toBeNull();
+    expect(s.payments[1]).toMatchObject({ voidedAt: null, paidAt: "2026-11-17T12:00:00.000Z" });
+    // old: 100 − 30 = 70; cur: 200 − (50 + 10 + 5) = 135; la cancelada no debe nada.
+    expect(s.payments.map((x) => x.order.pending)).toEqual(["135.00", "70.00", "135.00", "0.00"]);
+    expect(s.payments[1]?.order).toEqual({ concept: "Pedido", createdAt: "2026-10-01T12:00:00.000Z", pending: "70.00" });
+    // Las órdenes del periodo no cambian: solo `cur`, con su abonado, pendiente y abonos.
+    expect(s.orders.map((o) => o.id)).toEqual([cur]);
+    expect(s.orders[0]).toMatchObject({ total: "200.00", paid: "65.00", pending: "135.00" });
+    expect(s.orders[0]?.payments).toHaveLength(4);
+    expect(s.total).toBe("200.00");
+    // Saldo: 100 + 70 + 135; la cancelada y el otro cliente no cuentan, y el periodo no lo limita.
+    expect(s.balance).toBe("305.00");
+  });
+
+  it("sin abonos ni órdenes: payments [] y balance 0.00; el saldo cuenta órdenes fuera del periodo", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct();
+    expect(asStatement(await get(c))).toMatchObject({ payments: [], balance: "0.00" });
+    await mkOrder(c, p, "2.505", "3", "2026-03-01T12:00:00.000Z"); // 7.51, fuera de la semana
+    expect(asStatement(await get(c))).toMatchObject({ orders: [], total: "0.00", balance: "7.51" });
   });
 });

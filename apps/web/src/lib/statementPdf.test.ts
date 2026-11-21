@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { statementA } from '../test/fixtures'
+import { statementA, statementPiece } from '../test/fixtures'
 import { buildStatementDoc, createStatementPdf } from './statementPdf'
 
 const text = (doc: unknown) => JSON.stringify(doc)
@@ -23,6 +23,45 @@ describe('buildStatementDoc', () => {
     expect(t).toContain('Del 1 al 30 nov 2026')
     expect(t).toContain('Ana Pérez')
     expect(t).toContain('Zopoco, Michoacán')
+  })
+
+  it('por orden: abonado y pendiente; abonos del periodo con su orden, anulados con motivo; saldo pendiente total al final', () => {
+    const t = text(
+      buildStatementDoc(
+        { ...statementA, orders: [{ ...statementA.orders[0], paid: '1000.00', pending: '2345.60' }], balance: '12345.60', total: '3345.60' },
+        'logo-url',
+      ),
+    )
+    expect(t).toContain('Abonado: $1,000.00 · Pendiente: $2,345.60')
+    expect(t).toContain('Abonos del periodo')
+    expect(t).toContain('Abono a orden #3 (Fiesta, 10 nov 2026)')
+    expect(t).toContain('12 nov 2026')
+    expect(t).toContain('$100.00')
+    expect(t).toContain('$260.00') // pendiente actual de la orden del abono
+    expect(t).toContain('Anulado: Error de captura')
+    expect(t).toContain('"decoration":"lineThrough"') // el monto anulado va tachado
+    expect(t).toContain('Total del periodo: $3,345.60') // se conserva
+    expect(t).toContain('Saldo pendiente total: $12,345.60')
+    expect(t.indexOf('Saldo pendiente total')).toBeGreaterThan(t.indexOf('Abonos del periodo'))
+    expect(t.indexOf('Abonos del periodo')).toBeGreaterThan(t.indexOf('Total del periodo'))
+  })
+
+  it('tabla de líneas con columna "Cant.": "1 pz" en la línea por pieza y vacía en la de kg', () => {
+    const doc = buildStatementDoc(statementPiece, 'logo-url')
+    const tables = JSON.stringify(doc).match(/"body":\[\[.*?\]\]/)![0]
+    expect(tables).toContain('"text":"Cant."')
+    const body = (JSON.parse(`{${tables}}`) as { body: { text: string }[][] }).body
+    expect(body.map((row) => row.map((c) => c.text))).toEqual([
+      ['Producto', 'Cant.', 'Kg', 'Precio/kg', 'Importe'],
+      ['Bistec', '', '2.000', '$180.00', '$360.00'],
+      ['Pezcuezo', '1 pz', '20.000', '$120.00', '$2,400.00'],
+    ])
+  })
+
+  it('sin abonos dice que no hay y aun así muestra el saldo', () => {
+    const t = text(buildStatementDoc({ ...statementA, payments: [], balance: '500.00' }, 'logo-url'))
+    expect(t).toContain('Sin abonos en este periodo.')
+    expect(t).toContain('Saldo pendiente total: $500.00')
   })
 
   it('sin órdenes dice que no hay y muestra el total de la API', () => {

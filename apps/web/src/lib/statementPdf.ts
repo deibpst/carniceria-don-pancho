@@ -10,7 +10,10 @@ import { formatDay, moneyGrouped, periodLabel, statementFileName } from './state
 const FONT = 'GeistMono'
 const HEADER_FILL = '#eeeeee'
 
-const cell = (text: string, style: { bold?: boolean; alignment?: 'right'; fillColor?: string } = {}): TableCell => ({ text, ...style })
+const cell = (
+  text: string,
+  style: { bold?: boolean; alignment?: 'right'; fillColor?: string; decoration?: 'lineThrough' } = {},
+): TableCell => ({ text, ...style })
 
 /** Solo dibuja: todos los montos son los que calculó la API (P5, P8). */
 export function buildStatementDoc(s: Statement, logo: string): TDocumentDefinitions {
@@ -20,16 +23,18 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       {
         table: {
           headerRows: 1,
-          widths: ['*', 'auto', 'auto', 'auto'],
+          widths: ['*', 'auto', 'auto', 'auto', 'auto'],
           body: [
             [
               cell('Producto', { bold: true, fillColor: HEADER_FILL }),
+              cell('Cant.', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Kg', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Precio/kg', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Importe', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
             ],
             ...o.items.map((i) => [
               cell(i.productName),
+              cell(i.pieces === null ? '' : `${i.pieces} pz`, { alignment: 'right' }), // vacía en líneas por kg
               cell(i.kg, { alignment: 'right' }),
               cell(moneyGrouped(i.unitPrice), { alignment: 'right' }),
               cell(moneyGrouped(i.lineTotal), { alignment: 'right' }),
@@ -39,8 +44,37 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
         layout: 'lightHorizontalLines',
       },
       { text: `Total de la orden: ${moneyGrouped(o.total)}`, alignment: 'right', margin: [0, 4, 0, 0] },
+      { text: `Abonado: ${moneyGrouped(o.paid)} · Pendiente: ${moneyGrouped(o.pending)}`, alignment: 'right' },
     ],
   }))
+
+  // Abonos por fecha del abono (pueden ser de órdenes de periodos anteriores); anulados tachados con su motivo.
+  const payments: Content = s.payments.length
+    ? {
+        table: {
+          headerRows: 1,
+          widths: ['auto', '*', 'auto', 'auto'],
+          body: [
+            [
+              cell('Fecha', { bold: true, fillColor: HEADER_FILL }),
+              cell('Abono', { bold: true, fillColor: HEADER_FILL }),
+              cell('Monto', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
+              cell('Pendiente de la orden', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
+            ],
+            ...s.payments.map((p) => [
+              cell(formatDay(p.paidAt)),
+              cell(
+                `Abono a orden #${p.orderId} (${p.order.concept}, ${formatDay(p.order.createdAt)})` +
+                  (p.voidedAt ? `\nAnulado: ${p.voidReason}` : ''),
+              ),
+              cell(moneyGrouped(p.amount), { alignment: 'right', ...(p.voidedAt ? { decoration: 'lineThrough' as const } : {}) }),
+              cell(moneyGrouped(p.order.pending), { alignment: 'right' }),
+            ]),
+          ],
+        },
+        layout: 'lightHorizontalLines',
+      }
+    : 'Sin abonos en este periodo.'
 
   return {
     pageSize: 'LETTER',
@@ -67,6 +101,9 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       periodLabel(s.range),
       ...(orders.length ? orders : [{ text: 'Sin órdenes en este periodo.', margin: [0, 12, 0, 0] } as Content]),
       { text: `Total del periodo: ${moneyGrouped(s.total)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
+      { text: 'Abonos del periodo', bold: true, fontSize: 12, margin: [0, 16, 0, 4] },
+      payments,
+      { text: `Saldo pendiente total: ${moneyGrouped(s.balance)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
     ],
   }
 }

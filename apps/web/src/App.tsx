@@ -3,6 +3,9 @@ import AppShell from './components/AppShell'
 import EditOnly from './components/EditOnly'
 import { useToken } from './auth/session'
 import AccountPage from './pages/AccountPage'
+import AnimalFormPage from './pages/AnimalFormPage'
+import AnimalsPage from './pages/AnimalsPage'
+import ArrivalPage from './pages/ArrivalPage'
 import CustomerFormPage from './pages/CustomerFormPage'
 import CustomersPage from './pages/CustomersPage'
 import HomePage from './pages/HomePage'
@@ -35,6 +38,10 @@ export default function App() {
           <Route path="productos/nuevo" element={<ProductFormPage />} />
           <Route path="productos/:id/editar" element={<ProductFormPage />} />
           <Route path="productos/:id/stock" element={<StockAdjustPage />} />
+          <Route path="productos/llegada" element={<ArrivalPage />} />
+          <Route path="animales" element={<AnimalsPage />} />
+          <Route path="animales/nuevo" element={<AnimalFormPage />} />
+          <Route path="animales/:id/editar" element={<AnimalFormPage />} />
           <Route path="cuenta" element={<AccountPage />} />
         </Route>
       </Route>

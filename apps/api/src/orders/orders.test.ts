@@ -12,6 +12,9 @@ beforeAll(async () => {
 afterAll(() => api.close());
 beforeEach(async () => {
   // Orden por las FK Restrict.
+  await api.prisma.payment.deleteMany();
+  await api.prisma.animalPiece.deleteMany();
+  await api.prisma.animal.deleteMany();
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();
@@ -37,12 +40,23 @@ const movements = async (orderId: number) =>
   (await api.prisma.stockMovement.findMany({ where: { orderId }, orderBy: { id: "asc" } })).map(
     (m) => [m.productId, m.reason, m.deltaKg.toFixed(3)] as const,
   );
-const body = (customerId: number, items: [number, string, string][], extra: object = {}) => ({
+/** Línea: [productId, kg, unitPrice, pieces?]; `pieces` solo en productos por pieza. */
+const body = (customerId: number, items: [number, string, string, number?][], extra: object = {}) => ({
   customerId,
   concept: "Pedido",
-  items: items.map(([productId, kg, unitPrice]) => ({ productId, kg, unitPrice })),
+  items: items.map(([productId, kg, unitPrice, pieces]) => ({ productId, kg, unitPrice, ...(pieces !== undefined && { pieces }) })),
   ...extra,
 });
+/** Producto por pieza directo en BD (precio $/kg 120, como el pezcuezo del cliente). */
+const mkPiece = async (name: string, stockPieces = 10, stockKg = "0") =>
+  (await api.prisma.product.create({ data: { name, category: "RES_CARNE", price: "120", countsPieces: true, stockPieces, stockKg } })).id;
+const piecesOf = async (id: number) => (await api.prisma.product.findUniqueOrThrow({ where: { id } })).stockPieces;
+/** Movimientos con ambas columnas: [producto, motivo, deltaKg, deltaPieces]. */
+const moves = async (orderId: number) =>
+  (await api.prisma.stockMovement.findMany({ where: { orderId }, orderBy: { id: "asc" } })).map(
+    (m) => [m.productId, m.reason, m.deltaKg.toFixed(3), m.deltaPieces] as const,
+  );
+const setMode = (id: number, countsPieces: boolean) => api.prisma.product.update({ where: { id }, data: { countsPieces } });
 
 describe("auth", () => {
   it("las 5 rutas exigen token → 401 NO_AUTENTICADO", async () => {
@@ -100,8 +114,8 @@ describe("POST /orders", () => {
     expect(r.body.code).toBe("STOCK_INSUFICIENTE");
     // Lomo: 4+7 = 11 > 10 (suma de líneas); Pollo: 2.5 > 1. Chorizo alcanza → no aparece.
     expect(r.body.details).toEqual([
-      { productId: p1, requestedKg: "11.000", availableKg: "10.000" },
-      { productId: p2, requestedKg: "2.500", availableKg: "1.000" },
+      { productId: p1, unit: "kg", requested: "11.000", available: "10.000" },
+      { productId: p2, unit: "kg", requested: "2.500", available: "1.000" },
     ]);
     expect(await api.prisma.order.count()).toBe(0);
     expect(await api.prisma.stockMovement.count()).toBe(0);
@@ -184,6 +198,30 @@ describe("GET /orders/:id", () => {
     expect((await get(999999)).status).toBe(404);
     expect((await get(999999)).body.code).toBe("NO_ENCONTRADO");
     expect((await api.call("GET", "/orders/abc", undefined, token)).status).toBe(400);
+  });
+});
+
+describe("abonado y pendiente (fundaciones: solo lectura)", () => {
+  it("sin abonos: paid 0.00, pending = total; los abonos anulados no cuentan; el listado conserva paid/pending sin payments", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Bistec");
+    const id = asOrder(await post(body(c, [[p, "2", "180"]]))).id; // total 360.00
+    expect(asOrder(await get(id))).toMatchObject({ paid: "0.00", pending: "360.00", payments: [] });
+
+    const base = { orderId: id, paidAt: new Date("2026-11-20T06:00:00Z") };
+    await api.prisma.payment.create({ data: { ...base, amount: "100.10" } });
+    await api.prisma.payment.create({ data: { ...base, amount: "50", voidedAt: new Date(), voidReason: "Error" } });
+    const o = asOrder(await get(id));
+    expect(o).toMatchObject({ paid: "100.10", pending: "259.90" });
+    expect(o.payments.map((x) => [x.amount, x.voidedAt !== null, x.voidReason])).toEqual([
+      ["100.10", false, null],
+      ["50.00", true, "Error"],
+    ]);
+
+    const [row] = (await list()).body as unknown as Record<string, unknown>[];
+    expect(row).toMatchObject({ paid: "100.10", pending: "259.90" });
+    expect(row).not.toHaveProperty("payments");
+    expect(row).not.toHaveProperty("items");
   });
 });
 
@@ -275,7 +313,7 @@ describe("PUT /orders/:id (editar con diff de stock)", () => {
     const r = await put(o.id, body(c, [[p, "12", "10"]], { concept: "Cambio" })); // necesita +6, hay 4
     expect(r.status).toBe(409);
     expect(r.body.code).toBe("STOCK_INSUFICIENTE");
-    expect(r.body.details).toEqual([{ productId: p, requestedKg: "6.000", availableKg: "4.000" }]);
+    expect(r.body.details).toEqual([{ productId: p, unit: "kg", requested: "6.000", available: "4.000" }]);
     expect(await stockOf(p)).toBe("4.000");
     expect(asOrder(await get(o.id))).toMatchObject({ concept: "Pedido", total: "60.00" });
     expect(await movements(o.id)).toHaveLength(1);
@@ -385,5 +423,371 @@ describe("POST /orders/:id/cancel", () => {
     expect((await api.call("GET", `/products/${p}/last-price`, undefined, token)).body).toMatchObject({ unitPrice: "77.00" });
     await cancel(o.id);
     expect((await api.call("GET", `/products/${p}/last-price`, undefined, token)).body).toBeNull();
+  });
+});
+
+describe("productos por pieza", () => {
+  describe("POST", () => {
+    it("pezcuezo 1 pz · 20 kg × $120 = $2,400: descuenta 1 pieza (no kg) y el movimiento va en deltaPieces con deltaKg 0", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo", 5, "7");
+      const r = await post(body(c, [[p, "20", "120", 1]]));
+      expect(r.status).toBe(201);
+      expect(order.safeParse(r.body).success).toBe(true);
+      expect(asOrder(r).items.map((i) => [i.pieces, i.kg, i.lineTotal])).toEqual([[1, "20.000", "2400.00"]]);
+      expect(asOrder(r).total).toBe("2400.00");
+      expect([await piecesOf(p), await stockOf(p)]).toEqual([4, "7.000"]); // stockKg congelado
+      expect(await moves(asOrder(r).id)).toEqual([[p, "ORDEN", "0.000", -1]]);
+    });
+
+    it("producto por pieza sin `pieces` → 400 con el nombre y no guarda nada", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo");
+      const r = await post(body(c, [[p, "20", "120"]]));
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+      expect(r.body.message).toBe("La cantidad de piezas es obligatoria para Pezcuezo");
+      expect(await api.prisma.order.count()).toBe(0);
+      expect(await piecesOf(p)).toBe(10);
+    });
+
+    it("producto por kg con `pieces` → 400 y no guarda nada", async () => {
+      const c = await mkCustomer();
+      const p = await mkProduct("Lomo");
+      const r = await post(body(c, [[p, "2", "100", 1]]));
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+      expect(r.body.message).toBe("El producto Lomo no se cuenta por pieza");
+      expect(await stockOf(p)).toBe("100.000");
+      expect(await api.prisma.order.count()).toBe(0);
+    });
+
+    it("orden mixta: el producto por kg descuenta kg y el de pieza descuenta piezas, cada uno con su movimiento", async () => {
+      const c = await mkCustomer();
+      const lomo = await mkProduct("Lomo", "10");
+      const cuarto = await mkPiece("Cuarto", 4);
+      const o = asOrder(await post(body(c, [[lomo, "2.5", "100"], [cuarto, "30", "120", 2], [lomo, "1", "100"]])));
+      expect([await stockOf(lomo), await piecesOf(cuarto), await stockOf(cuarto)]).toEqual(["6.500", 2, "0.000"]);
+      expect(await moves(o.id)).toEqual([
+        [lomo, "ORDEN", "-2.500", 0],
+        [cuarto, "ORDEN", "0.000", -2],
+        [lomo, "ORDEN", "-1.000", 0],
+      ]);
+    });
+
+    it.each([
+      ["0", 0],
+      ["decimal", 1.5],
+      ["texto", "2"],
+    ])("`pieces` inválido (%s) → 400 VALIDACION", async (_n, pieces) => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo");
+      const r = await post({ ...body(c, [[p, "20", "120"]]), items: [{ productId: p, kg: "20", unitPrice: "120", pieces }] });
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe("VALIDACION");
+    });
+
+    it("sobreventa por unidad: sin confirmar 409 con el faltante en 'pieza' y en 'kg'; confirmando, stock negativo", async () => {
+      const c = await mkCustomer();
+      const lomo = await mkProduct("Lomo", "1");
+      const cuarto = await mkPiece("Cuarto", 2);
+      const items: [number, string, string, number?][] = [[lomo, "3", "100"], [cuarto, "30", "120", 5]];
+      const r = await post(body(c, items));
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe("STOCK_INSUFICIENTE");
+      expect(r.body.details).toEqual([
+        { productId: lomo, unit: "kg", requested: "3.000", available: "1.000" },
+        { productId: cuarto, unit: "pieza", requested: "5", available: "2" },
+      ]);
+      expect(await api.prisma.order.count()).toBe(0);
+      expect([await stockOf(lomo), await piecesOf(cuarto)]).toEqual(["1.000", 2]);
+
+      expect((await post(body(c, items, { confirmOverstock: true }))).status).toBe(201);
+      expect([await stockOf(lomo), await piecesOf(cuarto)]).toEqual(["-2.000", -3]);
+    });
+
+    it("piezas exactas (quedan en 0) no es sobreventa; dos órdenes simultáneas que no caben: solo una pasa", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Cuarto", 3);
+      expect((await post(body(c, [[p, "10", "120", 3]]))).status).toBe(201);
+      expect(await piecesOf(p)).toBe(0);
+      await api.prisma.product.update({ where: { id: p }, data: { stockPieces: 5 } });
+      const rs = await Promise.all([post(body(c, [[p, "10", "120", 3]])), post(body(c, [[p, "10", "120", 3]]))]);
+      expect(rs.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await piecesOf(p)).toBe(2);
+    });
+  });
+
+  describe("PUT", () => {
+    it("la diferencia de piezas resta o devuelve; cambiar solo el peso no mueve stock", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Cuarto", 10);
+      const o = asOrder(await post(body(c, [[p, "20", "120", 3]]))); // stock 7
+      expect((await put(o.id, body(c, [[p, "25", "120", 3]]))).status).toBe(200); // peso distinto, mismas piezas
+      expect(await piecesOf(p)).toBe(7);
+      expect((await put(o.id, body(c, [[p, "25", "120", 1]]))).status).toBe(200); // devuelve 2
+      expect(await piecesOf(p)).toBe(9);
+      expect((await put(o.id, body(c, [[p, "25", "120", 4]]))).status).toBe(200); // saca 3
+      expect(await piecesOf(p)).toBe(6);
+      expect((await moves(o.id)).slice(1)).toEqual([
+        [p, "ORDEN_EDITADA", "0.000", 2],
+        [p, "ORDEN_EDITADA", "0.000", -3],
+      ]);
+      expect(await stockOf(p)).toBe("0.000");
+    });
+
+    it("sobreventa neta por pieza: 409 con el faltante neto; con confirmOverstock, 200 y negativo", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Cuarto", 4);
+      const o = asOrder(await post(body(c, [[p, "10", "120", 3]]))); // stock 1
+      const r = await put(o.id, body(c, [[p, "10", "120", 6]])); // necesita +3, hay 1
+      expect(r.status).toBe(409);
+      expect(r.body.details).toEqual([{ productId: p, unit: "pieza", requested: "3", available: "1" }]);
+      expect(await piecesOf(p)).toBe(1);
+      expect((await put(o.id, body(c, [[p, "10", "120", 6]], { confirmOverstock: true }))).status).toBe(200);
+      expect(await piecesOf(p)).toBe(-2);
+    });
+
+    it("agregar una línea de un producto por pieza sin `pieces` → 400", async () => {
+      const c = await mkCustomer();
+      const lomo = await mkProduct("Lomo");
+      const cuarto = await mkPiece("Cuarto");
+      const o = asOrder(await post(body(c, [[lomo, "1", "100"]])));
+      const r = await put(o.id, body(c, [[lomo, "1", "100"], [cuarto, "10", "120"]]));
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe("La cantidad de piezas es obligatoria para Cuarto");
+      expect(await piecesOf(cuarto)).toBe(10);
+    });
+
+    it("(a) línea heredada: el producto pasó a por pieza; la línea en kg se conserva (mueve stockKg), una línea nueva sigue el modo actual", async () => {
+      const c = await mkCustomer();
+      const p = await mkProduct("Pezcuezo", "10");
+      const o = asOrder(await post(body(c, [[p, "10", "120"]]))); // stockKg 0
+      await setMode(p, true);
+      // conservar la línea heredada y bajarla a 6 kg devuelve 4 kg a stockKg (columna congelada)
+      const a = await put(o.id, body(c, [[p, "6", "120"]]));
+      expect(a.status).toBe(200);
+      expect(asOrder(a).items[0]?.pieces).toBeNull();
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["4.000", 0]);
+      // heredada + línea nueva por pieza del mismo producto: kg y piezas se mueven por separado
+      await api.prisma.product.update({ where: { id: p }, data: { stockPieces: 5 } });
+      const b = await put(o.id, body(c, [[p, "6", "120"], [p, "20", "120", 2]]));
+      expect(b.status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["4.000", 3]);
+      expect((await moves(o.id)).slice(-1)).toEqual([[p, "ORDEN_EDITADA", "0.000", -2]]);
+    });
+
+    it("(a) línea sin piezas de un producto por pieza SIN línea en kg original → 400", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo");
+      const otro = await mkPiece("Cuarto");
+      const o = asOrder(await post(body(c, [[p, "20", "120", 1]]))); // línea por pieza, no heredada
+      const r = await put(o.id, body(c, [[p, "20", "120"]]));
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe("La cantidad de piezas es obligatoria para Pezcuezo");
+      const r2 = await put(o.id, body(c, [[p, "20", "120", 1], [otro, "5", "120"]])); // producto nuevo en la orden
+      expect(r2.status).toBe(400);
+      expect(await piecesOf(p)).toBe(9);
+    });
+
+    it("(inferido) espejo: el producto volvió a kg; la línea por pieza original se conserva, una línea nueva con piezas → 400", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo", 5);
+      const otro = await mkProduct("Lomo");
+      const o = asOrder(await post(body(c, [[p, "20", "120", 2]]))); // stockPieces 3
+      await setMode(p, false);
+      const a = await put(o.id, body(c, [[p, "22", "120", 1]]));
+      expect(a.status).toBe(200); // sigue siendo la línea por pieza original: devuelve 1 pieza
+      expect(await piecesOf(p)).toBe(4);
+      const b = await put(o.id, body(c, [[p, "22", "120", 1], [otro, "1", "100", 1]]));
+      expect(b.status).toBe(400);
+      expect(b.body.message).toBe("El producto Lomo no se cuenta por pieza");
+      // una línea nueva en kg de ese producto (ahora por kg) sí vale
+      expect((await put(o.id, body(c, [[p, "22", "120", 1], [p, "1", "120"]], { confirmOverstock: true }))).status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["-1.000", 4]);
+    });
+  });
+
+  describe("cancelar", () => {
+    it("devuelve piezas a stockPieces y kg a stockKg según cada línea, con movimientos por unidad", async () => {
+      const c = await mkCustomer();
+      const lomo = await mkProduct("Lomo", "10");
+      const cuarto = await mkPiece("Cuarto", 4);
+      const o = asOrder(await post(body(c, [[lomo, "2", "100"], [cuarto, "30", "120", 3]])));
+      const r = await cancel(o.id);
+      expect(r.status).toBe(200);
+      expect([await stockOf(lomo), await piecesOf(cuarto), await stockOf(cuarto)]).toEqual(["10.000", 4, "0.000"]);
+      expect((await moves(o.id)).slice(2)).toEqual([
+        [lomo, "ORDEN_CANCELADA", "2.000", 0],
+        [cuarto, "ORDEN_CANCELADA", "0.000", 3],
+      ]);
+    });
+
+    it("tras cambiar el modo del producto devuelve exactamente lo que cada línea descontó", async () => {
+      const c = await mkCustomer();
+      const kgP = await mkProduct("Pezcuezo", "10");
+      const pzP = await mkPiece("Cuarto", 5);
+      const o = asOrder(await post(body(c, [[kgP, "10", "120"], [pzP, "30", "120", 2]]))); // kgP 0 kg; pzP 3 pz
+      await setMode(kgP, true); // la línea heredada en kg sigue moviendo stockKg
+      await setMode(pzP, false); // la línea por pieza sigue moviendo stockPieces
+      expect((await cancel(o.id)).status).toBe(200);
+      expect([await stockOf(kgP), await piecesOf(kgP)]).toEqual(["10.000", 0]);
+      expect([await piecesOf(pzP), await stockOf(pzP)]).toEqual([5, "0.000"]);
+    });
+  });
+
+  it("carrera: cambiar el modo mientras entra una orden nunca deja una línea con la unidad equivocada", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Pezcuezo", "0");
+    const [patch, order1] = await Promise.all([
+      api.call("PATCH", `/products/${p}`, { countsPieces: true }, token),
+      post(body(c, [[p, "5", "120"]], { confirmOverstock: true })), // línea en kg sobre un producto que cambia a pieza
+    ]);
+    // O entra la orden (stockKg ≠ 0) y el cambio se bloquea, o cambia el modo y la línea sin piezas se rechaza. Nunca ambas.
+    expect([patch.status, order1.status]).toSatisfy((s: number[]) => (s[0] === 409 && s[1] === 201) || (s[0] === 200 && s[1] === 400));
+  });
+
+  describe("reglas (a) y espejo por CANTIDAD de líneas, no solo por existencia", () => {
+    /** Orden con dos líneas en kg de un producto por kg, que luego pasa a por pieza (stock 0 en ambas unidades). */
+    const legacyOrder = async (lines: number) => {
+      const c = await mkCustomer();
+      const p = await mkProduct("Pezcuezo", "100");
+      const items: [number, string, string, number?][] = Array.from({ length: lines }, (_, i) => [p, String(i + 1), "120"]);
+      const o = asOrder(await post(body(c, items)));
+      await api.prisma.product.update({ where: { id: p }, data: { stockKg: 0 } });
+      await setMode(p, true);
+      return { c, p, o };
+    };
+
+    it("(a) no se aceptan más líneas sin piezas que las que tenía la orden original: la 2.ª línea en kg → 400", async () => {
+      const { c, p, o } = await legacyOrder(1);
+      const r = await put(o.id, body(c, [[p, "5", "120"], [p, "9", "120"]], { confirmOverstock: true }));
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe("La cantidad de piezas es obligatoria para Pezcuezo");
+      expect(await stockOf(p)).toBe("0.000"); // nada se movió
+      expect(asOrder(await get(o.id)).items).toHaveLength(1);
+    });
+
+    it("(a) con 2 líneas heredadas se conservan las 2 (y se pueden quitar), pero la 3.ª sin piezas → 400; una línea nueva CON piezas siempre vale", async () => {
+      const { c, p, o } = await legacyOrder(2); // 1 kg + 2 kg
+      expect((await put(o.id, body(c, [[p, "1", "120"], [p, "2", "120"]], { concept: "Igual" }))).status).toBe(200);
+      const r = await put(o.id, body(c, [[p, "1", "120"], [p, "2", "120"], [p, "3", "120"]], { confirmOverstock: true }));
+      expect(r.status).toBe(400);
+      expect(await stockOf(p)).toBe("0.000");
+      const ok = await put(o.id, body(c, [[p, "1", "120"], [p, "20", "120", 2]], { confirmOverstock: true }));
+      expect(ok.status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["2.000", -2]); // devolvió la línea de 2 kg que se quitó
+    });
+
+    it("(espejo) no se aceptan más líneas con piezas que las que tenía la orden original: la 2.ª → 400; con 2 originales se conservan las 2", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo", 10);
+      const o = asOrder(await post(body(c, [[p, "20", "120", 1], [p, "10", "120", 2]]))); // stockPieces 7
+      await setMode(p, false);
+      expect((await put(o.id, body(c, [[p, "20", "120", 1], [p, "10", "120", 2]]))).status).toBe(200);
+      const r = await put(o.id, body(c, [[p, "20", "120", 1], [p, "10", "120", 2], [p, "5", "120", 1]]));
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe("El producto Pezcuezo no se cuenta por pieza");
+      expect(await piecesOf(p)).toBe(7);
+      const one = await put(o.id, body(c, [[p, "20", "120", 1]]));
+      expect(one.status).toBe(200);
+      expect(await piecesOf(p)).toBe(9); // devolvió la línea de 2 piezas
+    });
+
+    it("POST no cambia: producto por pieza sin piezas → 400 aunque se repita la línea", async () => {
+      const c = await mkCustomer();
+      const p = await mkPiece("Pezcuezo");
+      expect((await post(body(c, [[p, "1", "120"], [p, "2", "120"]]))).status).toBe(400);
+    });
+  });
+
+  describe("órdenes viejas tras cambiar el modo del producto", () => {
+    /** Orden con una línea en kg (heredada) de un producto que luego pasó a por pieza; stockKg 0 y stockPieces 10. */
+    const legacy = async () => {
+      const c = await mkCustomer();
+      const p = await mkProduct("Pezcuezo", "10");
+      const o = asOrder(await post(body(c, [[p, "10", "120"]]))); // stockKg 0
+      await api.prisma.product.update({ where: { id: p }, data: { countsPieces: true, stockPieces: 10 } });
+      return { c, p, o };
+    };
+
+    it("editar solo el concepto no mueve stock ni deja movimientos", async () => {
+      const { c, p, o } = await legacy();
+      const r = await put(o.id, body(c, [[p, "10", "120"]], { concept: "Solo texto" }));
+      expect(r.status).toBe(200);
+      expect(asOrder(r)).toMatchObject({ concept: "Solo texto", total: "1200.00" });
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["0.000", 10]);
+      expect(await moves(o.id)).toHaveLength(1); // solo el ORDEN de la creación
+    });
+
+    it("quitar la línea heredada y quedarse con una línea por pieza del mismo producto devuelve los kg a stockKg y deja las piezas", async () => {
+      const { c, p, o } = await legacy();
+      expect((await put(o.id, body(c, [[p, "10", "120"], [p, "30", "120", 2]]))).status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["0.000", 8]);
+      expect((await put(o.id, body(c, [[p, "30", "120", 2]]))).status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["10.000", 8]);
+      expect((await moves(o.id)).slice(-1)).toEqual([[p, "ORDEN_EDITADA", "10.000", 0]]);
+    });
+
+    it("cancelar tras una edición mixta (línea en kg + línea por pieza) devuelve kg a stockKg y piezas a stockPieces", async () => {
+      const { c, p, o } = await legacy();
+      await put(o.id, body(c, [[p, "10", "120"], [p, "30", "120", 2]]));
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["0.000", 8]);
+      expect((await cancel(o.id)).status).toBe(200);
+      expect([await stockOf(p), await piecesOf(p)]).toEqual(["10.000", 10]);
+      expect((await moves(o.id)).slice(-2)).toEqual([
+        [p, "ORDEN_CANCELADA", "10.000", 0],
+        [p, "ORDEN_CANCELADA", "0.000", 2],
+      ]);
+    });
+  });
+
+  describe("bloqueos de stock sin deadlock", () => {
+    /** Stock de cada producto = inicial − kg de las líneas de órdenes ACTIVA (nada se perdió ni se duplicó). */
+    const expectConsistent = async (ids: number[], initial: number) => {
+      for (const id of ids) {
+        const sum = (await api.prisma.orderItem.aggregate({ _sum: { kg: true }, where: { productId: id, order: { status: "ACTIVA" } } }))._sum.kg;
+        expect(await stockOf(id), `producto ${id}`).toBe((initial - Number(sum ?? 0)).toFixed(3));
+      }
+    };
+
+    it("PUT que cambia A→B (id mayor) contra dos POST [A,B] en paralelo, varias veces: nunca 500 y el stock cuadra", async () => {
+      const c = await mkCustomer();
+      const a = await mkProduct("A", "1000");
+      const b = await mkProduct("B", "1000");
+      for (let i = 0; i < 25; i++) {
+        const o = asOrder(await post(body(c, [[a, "1", "10"]])));
+        const both = () => post(body(c, [[a, "1", "10"], [b, "1", "10"]]));
+        const rs = await Promise.all([put(o.id, body(c, [[b, "1", "10"]])), both(), both()]);
+        expect(rs.map((r) => r.status), `ronda ${i}`).toEqual([200, 201, 201]);
+      }
+      await expectConsistent([a, b], 1000);
+    });
+
+    it("dos PUT de órdenes distintas que se intercambian A y B: nunca 500 y el stock cuadra", async () => {
+      const c = await mkCustomer();
+      const a = await mkProduct("A", "1000");
+      const b = await mkProduct("B", "1000");
+      for (let i = 0; i < 25; i++) {
+        const o1 = asOrder(await post(body(c, [[a, "1", "10"]])));
+        const o2 = asOrder(await post(body(c, [[b, "1", "10"]])));
+        const rs = await Promise.all([put(o1.id, body(c, [[b, "1", "10"]])), put(o2.id, body(c, [[a, "1", "10"]]))]);
+        expect(rs.map((r) => r.status), `ronda ${i}`).toEqual([200, 200]);
+      }
+      await expectConsistent([a, b], 1000);
+    });
+
+    it("cancelar una orden [A,B] contra un PUT A→B y un POST [A,B]: nunca 500", async () => {
+      const c = await mkCustomer();
+      const a = await mkProduct("A", "1000");
+      const b = await mkProduct("B", "1000");
+      for (let i = 0; i < 15; i++) {
+        const x = asOrder(await post(body(c, [[a, "1", "10"], [b, "1", "10"]])));
+        const y = asOrder(await post(body(c, [[a, "1", "10"]])));
+        const rs = await Promise.all([cancel(x.id), put(y.id, body(c, [[b, "1", "10"]])), post(body(c, [[a, "1", "10"], [b, "1", "10"]]))]);
+        expect(rs.map((r) => r.status), `ronda ${i}`).toEqual([200, 200, 201]);
+      }
+      await expectConsistent([a, b], 1000);
+    });
   });
 });

@@ -17,9 +17,11 @@ const positive = (v: string) => Number(v) > 0;
 const positiveKg = kgDecimal.refine(positive, "Debe ser mayor a 0");
 const positivePrice = fitting(8, 2).refine(positive, "Debe ser mayor a 0");
 const id = z.number().int().positive();
+/** Piezas: entero > 0 (tope para no desbordar la columna Int). */
+const piecesCount = z.number().int().min(1).max(100_000);
 const isoDate = z.iso.datetime();
 
-export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS"]);
+export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS", "CORTES_PREMIUM"]);
 export const orderStatus = z.enum(["ACTIVA", "CANCELADA"]);
 export const period = z.enum(["week", "fortnight", "month", "year"]);
 
@@ -33,10 +35,17 @@ export const errorCode = z.enum([
   "YA_CONFIGURADO", // 409 (setup con usuario ya creado)
   "ORDEN_CANCELADA", // 409
   "STOCK_INSUFICIENTE", // 409
+  "ABONO_EXCEDE_PENDIENTE", // 409 (details: { pending })
+  "TOTAL_MENOR_A_ABONADO", // 409 (editar orden: details: { paid })
+  "MODO_CON_STOCK", // 409 (cambiar countsPieces con stock de la unidad actual ≠ 0)
+  "PRODUCTO_EN_ANIMAL", // 409 (apagar countsPieces de un producto que es pieza de un animal)
   "INTERNO", // 500 (error inesperado; sin detalles)
 ]);
 export const apiError = z.object({ code: errorCode, message: z.string(), details: z.unknown().optional() });
-export const stockShortage = z.object({ productId: id, requestedKg: decimalString, availableKg: decimalString });
+/** `requested`/`available` en la unidad indicada: kg con 3 decimales, piezas enteras. */
+export const stockShortage = z.object({
+  productId: id, unit: z.enum(["kg", "pieza"]), requested: decimalString, available: decimalString,
+});
 export const stockError = apiError.extend({ code: z.literal("STOCK_INSUFICIENTE"), details: z.array(stockShortage) });
 
 // ── Auth ────────────────────────────────────────────────────────────────────
@@ -57,23 +66,34 @@ export const customerCreate = z.object({ name: z.string().trim().min(1), phone }
 const notEmpty = (o: object) => Object.keys(o).length > 0; // PATCH vacío → 400
 export const customerUpdate = customerCreate.partial().refine(notEmpty, "Sin campos a actualizar");
 export const customerListQuery = z.object({ q: z.string().optional() });
+/** Listado de clientes: + saldo pendiente (suma de lo pendiente de sus órdenes ACTIVA). */
+export const customerListItem = customer.extend({ pending: decimalString });
 
 // ── Productos ───────────────────────────────────────────────────────────────
 export const product = z.object({
   id, name: z.string(), category, price: decimalString, stockKg: decimalString,
+  /** Por pieza: el stock vive en `stockPieces` (entero, puede ser negativo) y `stockKg` queda congelado. */
+  countsPieces: z.boolean(), stockPieces: z.number().int(),
   createdAt: isoDate, updatedAt: isoDate,
 });
-export const productCreate = z.object({ name: z.string().trim().min(1), category, price: positivePrice });
+export const productCreate = z.object({
+  name: z.string().trim().min(1), category, price: positivePrice, countsPieces: z.boolean().optional(),
+});
 export const productUpdate = productCreate.partial().refine(notEmpty, "Sin campos a actualizar");
 export const productListQuery = z.object({ category: category.optional() });
-export const stockAdjustInput = z.object({
-  deltaKg: kgDecimal.refine((v) => Number(v) !== 0, "No puede ser 0"),
-  note: z.string().optional(),
-});
+/** Exactamente uno: `deltaKg` (producto por kg) o `deltaPieces` (producto por pieza). */
+export const stockAdjustInput = z
+  .object({
+    deltaKg: kgDecimal.refine((v) => Number(v) !== 0, "No puede ser 0").optional(),
+    deltaPieces: z.number().int().refine((v) => v !== 0, "No puede ser 0").optional(),
+    note: z.string().optional(),
+  })
+  .refine((o) => (o.deltaKg === undefined) !== (o.deltaPieces === undefined), "Indica deltaKg o deltaPieces, no ambos");
 export const lastPrice = z.object({ unitPrice: decimalString, orderId: id, createdAt: isoDate }).nullable();
 
 // ── Órdenes ─────────────────────────────────────────────────────────────────
-export const orderItemInput = z.object({ productId: id, kg: positiveKg, unitPrice: positivePrice });
+/** `pieces`: obligatorio (validado en servidor) en productos por pieza; ausente en productos por kg. */
+export const orderItemInput = z.object({ productId: id, kg: positiveKg, unitPrice: positivePrice, pieces: piecesCount.optional() });
 export const orderInput = z.object({
   customerId: id,
   concept: z.string().trim().min(1),
@@ -81,13 +101,27 @@ export const orderInput = z.object({
   confirmOverstock: z.boolean().optional(),
 });
 /** Total de línea = kg × unitPrice truncado a 2 decimales (P8); calculado en servidor. */
-export const orderItem = orderItemInput.extend({ id, productName: z.string(), lineTotal: decimalString });
+export const orderItem = orderItemInput.extend({
+  id, productName: z.string(), lineTotal: decimalString, pieces: piecesCount.nullable(),
+});
+
+// ── Abonos ──────────────────────────────────────────────────────────────────
+/** `paidAt` = fecha del abono (editable, no futura; la valida el servidor). */
+export const paymentInput = z.object({ amount: positivePrice, paidAt: isoDate, note: z.string().trim().optional() });
+export const paymentVoidInput = z.object({ reason: z.string().trim().min(1, "Indica el motivo") });
+export const payment = z.object({
+  id, orderId: id, amount: decimalString, paidAt: isoDate, note: z.string().nullable(), createdAt: isoDate,
+  voidedAt: isoDate.nullable(), voidReason: z.string().nullable(),
+});
+
 export const order = z.object({
   id, customerId: id, customerName: z.string(), concept: z.string(), status: orderStatus,
   total: decimalString, items: z.array(orderItem), createdAt: isoDate, updatedAt: isoDate,
+  /** Abonado = suma de abonos no anulados; pendiente = total − abonado. */
+  paid: decimalString, pending: decimalString, payments: z.array(payment),
 });
-/** Listado: igual que `order` pero sin `items`. */
-export const orderSummary = order.omit({ items: true });
+/** Listado: igual que `order` pero sin `items` ni `payments` (conserva `paid`/`pending`). */
+export const orderSummary = order.omit({ items: true, payments: true });
 /** `from`/`to` filtran por `createdAt`: from incluido, to excluido (P15). */
 export const orderListQuery = z.object({
   customerId: z.coerce.number().int().positive().optional(),
@@ -98,12 +132,35 @@ export const orderListQuery = z.object({
 
 // ── Estado de cuenta ────────────────────────────────────────────────────────
 export const statementQuery = z.object({ period });
+/** Abono del periodo + la orden a la que pertenece (puede ser de un periodo anterior). */
+export const statementPayment = payment.extend({
+  order: z.object({ concept: z.string(), createdAt: isoDate, pending: decimalString }),
+});
 export const statement = z.object({
   customer: customer,
   range: z.object({ from: isoDate, to: isoDate }), // from incluido, to excluido (inicio del día siguiente, CDMX→UTC)
   orders: z.array(order), // solo ACTIVA
-  total: decimalString,
+  total: decimalString, // suma de las órdenes del periodo
+  /** Abonos con `paidAt` en el periodo (cualquier orden, anulados incluidos). */
+  payments: z.array(statementPayment),
+  /** Saldo pendiente total del cliente: todas sus órdenes ACTIVA, no solo las del periodo. */
+  balance: decimalString,
 });
+
+// ── Animales ────────────────────────────────────────────────────────────────
+/** Receta de un animal: ≥1 pieza, cantidad entera ≥1, sin productos repetidos. Los productos deben ser por pieza. */
+export const animalPieceInput = z.object({ productId: id, quantity: piecesCount });
+export const animalInput = z.object({
+  name: z.string().trim().min(1),
+  pieces: z.array(animalPieceInput).min(1)
+    .refine((p) => new Set(p.map((x) => x.productId)).size === p.length, "Producto repetido"),
+});
+export const animal = z.object({
+  id, name: z.string(), createdAt: isoDate, updatedAt: isoDate,
+  pieces: z.array(animalPieceInput.extend({ productName: z.string() })),
+});
+/** Llegada: `count` animales (entero 1–100) suma `quantity × count` piezas de cada producto. */
+export const arrivalInput = z.object({ count: z.number().int().min(1).max(100), note: z.string().trim().optional() });
 
 // ── Tipos inferidos ─────────────────────────────────────────────────────────
 export type SetupInput = z.infer<typeof setupInput>;
@@ -122,4 +179,12 @@ export type OrderInput = z.infer<typeof orderInput>;
 export type StockShortage = z.infer<typeof stockShortage>;
 export type AccountUpdate = z.infer<typeof accountUpdate>;
 export type Statement = z.infer<typeof statement>;
+export type StatementPayment = z.infer<typeof statementPayment>;
+export type CustomerListItem = z.infer<typeof customerListItem>;
+export type Payment = z.infer<typeof payment>;
+export type PaymentInput = z.infer<typeof paymentInput>;
+export type PaymentVoidInput = z.infer<typeof paymentVoidInput>;
+export type Animal = z.infer<typeof animal>;
+export type AnimalInput = z.infer<typeof animalInput>;
+export type ArrivalInput = z.infer<typeof arrivalInput>;
 export type ApiError = z.infer<typeof apiError>;

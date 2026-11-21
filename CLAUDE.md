@@ -18,6 +18,8 @@
 - `don-pancho-brainstorming.md`: rol ADMIN, órdenes, usuarios, inventario,
   estados de cuenta PDF, envío por WhatsApp.
 - `1.md`: decisiones tomadas y pendientes de stack.
+- `new.md`: cambios pedidos por el cliente el 2026-11-20 (abonos, piezas,
+  despiece, cortes premium); ya consolidados en `REQUIREMENTS.MD` sección 5.
 - `REQUIREMENTS.MD`: resultado consolidado (requisitos + perfil de decisión de
   los pendientes). Solo contiene lo confirmado por el usuario o marcado
   explícitamente como pendiente.
