@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { customer } from "@don-pancho/contract";
+import { customer, customerListItem } from "@don-pancho/contract";
+import { pendingByCustomer } from "../orders/payments.js";
 import { startTestApi } from "../test/harness.js";
 
 type Api = Awaited<ReturnType<typeof startTestApi>>;
@@ -18,6 +19,7 @@ beforeEach(async () => {
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();
+  await api.prisma.product.deleteMany();
   await api.prisma.customer.deleteMany();
   token = await api.ownerToken();
 });
@@ -151,5 +153,62 @@ describe("DELETE /customers/:id", () => {
     await api.call("DELETE", `/customers/${id}`, undefined, token);
     expect((await api.call("DELETE", `/customers/${id}`, undefined, token)).status).toBe(404);
     expect((await api.call("DELETE", "/customers/999999", undefined, token)).status).toBe(404);
+  });
+});
+
+describe("saldo pendiente por cliente", () => {
+  /** Orden directa en BD: líneas [kg, precio] sin tocar stock. */
+  async function mkOrder(customerId: number, lines: [string, string][], status: "ACTIVA" | "CANCELADA" = "ACTIVA") {
+    const product =
+      (await api.prisma.product.findFirst()) ??
+      (await api.prisma.product.create({ data: { name: "Lomo", category: "RES_CARNE", price: "100" } }));
+    const created = await api.prisma.order.create({
+      data: { customerId, concept: "Pedido", status, items: { create: lines.map(([kg, unitPrice]) => ({ productId: product.id, kg, unitPrice })) } },
+    });
+    return created.id;
+  }
+  const pay = (orderId: number, amount: string, voided = false) =>
+    api.prisma.payment.create({
+      data: { orderId, amount, paidAt: new Date(), ...(voided && { voidedAt: new Date(), voidReason: "Error" }) },
+    });
+  const pendings = (r: { body: unknown }) =>
+    Object.fromEntries((r.body as { name: string; pending: string }[]).map((c) => [c.name, c.pending]));
+  const asPairs = (m: Map<number, { toFixed(n: number): string }>) => [...m].map(([id, d]) => [id, d.toFixed(2)]);
+
+  it("GET /customers trae pending: suma de lo pendiente de sus órdenes ACTIVA (líneas truncadas, abonos vigentes), '0.00' sin órdenes", async () => {
+    const ana = await make("Ana");
+    await make("Beto");
+    const carlos = await make("Carlos");
+    await mkOrder(ana, [["2.505", "3"]]); // 7.51
+    const b = await mkOrder(ana, [["2.505", "3"]]); // 7.51
+    await pay(b, "0.01");
+    await pay(b, "5", true); // anulado: no cuenta
+    const cancelled = await mkOrder(ana, [["1", "999"]], "CANCELADA");
+    await pay(cancelled, "10"); // una cancelada no debe nada
+    await mkOrder(carlos, [["1", "100"]]);
+
+    const r = await list();
+    expect(r.status).toBe(200);
+    for (const row of r.body as unknown as object[]) expect(customerListItem.safeParse(row).success).toBe(true);
+    expect(pendings(r)).toEqual({ Ana: "15.01", Beto: "0.00", Carlos: "100.00" }); // 7.51 + 7.51 − 0.01
+    expect(pendings(await list("?q=ana"))).toEqual({ Ana: "15.01" });
+  });
+
+  it("pendingByCustomer: todos los clientes con saldo, o solo el pedido; ignora CANCELADA", async () => {
+    const ana = await make("Ana");
+    const beto = await make("Beto");
+    await mkOrder(ana, [["1", "100"]]);
+    await mkOrder(beto, [["2", "100"]]);
+    await mkOrder(beto, [["1", "100"]], "CANCELADA");
+    expect(asPairs(await pendingByCustomer(api.prisma)).sort()).toEqual([[ana, "100.00"], [beto, "200.00"]].sort());
+    expect(asPairs(await pendingByCustomer(api.prisma, beto))).toEqual([[beto, "200.00"]]);
+    expect((await pendingByCustomer(api.prisma, 999999)).size).toBe(0);
+  });
+
+  it("POST y PATCH siguen devolviendo el cliente (sin pending)", async () => {
+    const created = await post({ name: "Ana", phone: "5512345678" });
+    expect(created.body).not.toHaveProperty("pending");
+    const id = (created.body as unknown as { id: number }).id;
+    expect((await api.call("PATCH", `/customers/${id}`, { name: "Ana M" }, token)).body).not.toHaveProperty("pending");
   });
 });

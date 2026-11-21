@@ -110,6 +110,25 @@ describe('OrderFormPage', () => {
     expect(JSON.parse(String((posts[1][1] as RequestInit).body)).confirmOverstock).toBe(true)
   })
 
+  it('editar con total por debajo de lo abonado: muestra el aviso del servidor y no navega', async () => {
+    const message = 'El nuevo total ($200.00) es menor a lo ya abonado ($250.00)'
+    stubApi({
+      ...baseRoutes,
+      'PUT /orders/3': [409, { code: 'TOTAL_MENOR_A_ABONADO', message, details: { paid: '250.00' } }],
+    })
+    renderApp(
+      <Routes>
+        <Route path="/ordenes/:id/editar" element={<OrderFormPage />} />
+        <Route path="/ordenes/:id" element={<p>detalle</p>} />
+      </Routes>,
+      '/ordenes/3/editar',
+    )
+    await screen.findByLabelText('Concepto')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.queryByText('detalle')).toBeNull()
+  })
+
   it('editar: carga la orden y manda PUT', async () => {
     const fetchMock = stubApi({ ...baseRoutes, 'PUT /orders/3': [200, orderA] })
     renderApp(

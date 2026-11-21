@@ -3,8 +3,9 @@ import { statementQuery } from "@don-pancho/contract";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, parse, parseId } from "../errors.js";
 import { toCustomer } from "../customers/routes.js";
-import { orderInclude, toOrder } from "../orders/routes.js";
+import { orderInclude, toOrder, toPayment } from "../orders/routes.js";
 import { orderTotal } from "../orders/money.js";
+import { pendingByCustomer } from "../orders/payments.js";
 import { rangeFor } from "./range.js";
 
 /** Se monta en `/customers`. `now` es el reloj (inyectable en tests). */
@@ -24,14 +25,24 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
       include: orderInclude,
     });
     const orders = rows.map(toOrder);
+    // Abonos por fecha del abono, de cualquier orden del cliente y en cualquier estado (anulados incluidos).
+    const paymentRows = await prisma.payment.findMany({
+      where: { order: { customerId: id }, paidAt: { gte: from, lt: to } },
+      orderBy: [{ paidAt: "asc" }, { id: "asc" }],
+      include: { order: { include: orderInclude } },
+    });
+    const balance = (await pendingByCustomer(prisma, id)).get(id);
     res.json({
       customer: toCustomer(customer),
       range: { from: from.toISOString(), to: to.toISOString() },
       orders,
       total: orderTotal(orders.map((o) => new Prisma.Decimal(o.total))).toFixed(2),
-      // PARTE 2 (abonos): placeholders para que la respuesta cumpla el contrato; el cálculo real va allí.
-      payments: [],
-      balance: "0.00",
+      payments: paymentRows.map((p) => {
+        const o = toOrder(p.order); // mismo `pending` que ve la pantalla de la orden
+        return { ...toPayment(p), order: { concept: o.concept, createdAt: o.createdAt, pending: o.pending } };
+      }),
+      // Saldo = pendiente de TODAS las órdenes ACTIVA del cliente, no solo las del periodo.
+      balance: (balance ?? new Prisma.Decimal(0)).toFixed(2),
     });
   });
 

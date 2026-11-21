@@ -2,6 +2,7 @@ import { Router } from "express";
 import { customerCreate, customerListQuery, customerUpdate, type Customer } from "@don-pancho/contract";
 import type { Customer as Row, PrismaClient } from "../generated/prisma/client.js";
 import { orNotFound, parse, parseId } from "../errors.js";
+import { pendingByCustomer } from "../orders/payments.js";
 
 // Mapeo explícito: no se filtra deletedAt y las fechas salen en ISO.
 export const toCustomer = (c: Row): Customer => ({
@@ -25,7 +26,8 @@ export function customersRouter(prisma: PrismaClient): Router {
       },
       orderBy: { name: "asc" },
     });
-    res.json(rows.map(toCustomer));
+    const pending = await pendingByCustomer(prisma);
+    res.json(rows.map((c) => ({ ...toCustomer(c), pending: pending.get(c.id)?.toFixed(2) ?? "0.00" })));
   });
 
   r.post("/", async (req, res) => {

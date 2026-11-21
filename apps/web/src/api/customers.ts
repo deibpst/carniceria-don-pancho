@@ -1,12 +1,12 @@
-import { customer, type Customer, type CustomerCreate } from '@don-pancho/contract'
+import { customer, customerListItem, type Customer, type CustomerCreate } from '@don-pancho/contract'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { arrayOf, authed, noBody } from './client'
 
-/** `q`: nombre o teléfono (P23). Sin `q`, todos los clientes. */
+/** `q`: nombre o teléfono (P23). Sin `q`, todos los clientes. Cada uno trae su saldo pendiente (`pending`). */
 export const useCustomers = (q?: string) =>
   useQuery({
     queryKey: ['customers', { q: q || null }],
-    queryFn: () => authed(`/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`, arrayOf(customer)),
+    queryFn: () => authed(`/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`, arrayOf(customerListItem)),
   })
 
 /** Órdenes y estados de cuenta llevan datos del cliente (nombre, teléfono): cambiarlo o borrarlo también los refresca. */

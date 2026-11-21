@@ -7,6 +7,7 @@ import { ListSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/dates'
 import { money } from '../lib/labels'
 import { useCanEdit } from '../mode'
+import OrderPayments from './OrderPayments'
 
 export default function OrderDetailPage() {
   const id = Number(useParams().id)
@@ -29,7 +30,11 @@ export default function OrderDetailPage() {
             </Link>
             {confirming ? (
               <>
-                <span>¿Cancelar la orden? Se devuelve el stock.</span>
+                <span>
+                  {Number(order.data.paid) > 0
+                    ? `Tiene ${money(order.data.paid)} en abonos; se anularán. ¿Cancelar?`
+                    : '¿Cancelar la orden? Se devuelve el stock.'}
+                </span>
                 <button className="button" disabled={cancel.isPending} onClick={() => cancel.mutate(id, { onSettled: () => setConfirming(false) })}>
                   Sí, cancelar
                 </button>
@@ -77,7 +82,16 @@ export default function OrderDetailPage() {
               <strong>Total</strong>
               <strong>{money(order.data.total)}</strong>
             </li>
+            <li className="row">
+              <span>Abonado</span>
+              <strong>{money(order.data.paid)}</strong>
+            </li>
+            <li className="row">
+              <span>Pendiente</span>
+              <strong>{money(order.data.pending)}</strong>
+            </li>
           </ul>
+          <OrderPayments order={order.data} canEdit={canEdit} />
         </>
       )}
     </section>

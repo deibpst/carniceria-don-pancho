@@ -1,8 +1,18 @@
 import { Router } from "express";
-import { orderInput, orderListQuery, type Order, type OrderInput, type StockShortage } from "@don-pancho/contract";
-import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import {
+  orderInput,
+  orderListQuery,
+  paymentInput,
+  paymentVoidInput,
+  type Order,
+  type OrderInput,
+  type Payment,
+  type StockShortage,
+} from "@don-pancho/contract";
+import { Prisma, type Payment as PaymentRow, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, parse, parseId } from "../errors.js";
 import { lineTotal, orderTotal } from "./money.js";
+import { paidOf, startOfTomorrow } from "./payments.js";
 import { stockDelta } from "./stock.js";
 
 type Tx = Prisma.TransactionClient;
@@ -14,12 +24,22 @@ export const orderInclude = {
 } satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
+export const toPayment = (p: PaymentRow): Payment => ({
+  id: p.id,
+  orderId: p.orderId,
+  amount: p.amount.toFixed(2),
+  paidAt: p.paidAt.toISOString(),
+  note: p.note,
+  createdAt: p.createdAt.toISOString(),
+  voidedAt: p.voidedAt?.toISOString() ?? null,
+  voidReason: p.voidReason,
+});
+
 // Mapeo explícito; los totales se calculan aquí, nunca se guardan (P8). Decimal sale con la escala de la columna.
 export const toOrder = (o: Row): Order => {
   const lines = o.items.map((i) => lineTotal(i.kg, i.unitPrice));
   const total = orderTotal(lines);
-  // Anulados no cuentan. Todo en Decimal: nunca floats al comparar contra el pendiente.
-  const paid = o.payments.reduce((sum, p) => (p.voidedAt ? sum : sum.add(p.amount)), new Prisma.Decimal(0));
+  const paid = paidOf(o.payments);
   return {
     id: o.id,
     customerId: o.customerId,
@@ -39,17 +59,9 @@ export const toOrder = (o: Row): Order => {
     createdAt: o.createdAt.toISOString(),
     updatedAt: o.updatedAt.toISOString(),
     paid: paid.toFixed(2),
-    pending: total.minus(paid).toFixed(2),
-    payments: o.payments.map((p) => ({
-      id: p.id,
-      orderId: p.orderId,
-      amount: p.amount.toFixed(2),
-      paidAt: p.paidAt.toISOString(),
-      note: p.note,
-      createdAt: p.createdAt.toISOString(),
-      voidedAt: p.voidedAt?.toISOString() ?? null,
-      voidReason: p.voidReason,
-    })),
+    // Una orden CANCELADA no debe nada.
+    pending: (o.status === "ACTIVA" ? total.minus(paid) : new Prisma.Decimal(0)).toFixed(2),
+    payments: o.payments.map(toPayment),
   };
 };
 const toSummary = ({ items: _items, payments: _payments, ...rest }: Order) => rest;
@@ -70,6 +82,19 @@ const assertProducts = async (tx: Tx, productIds: number[]) => {
   const ok = new Set(found.map((p) => p.id));
   const missing = wanted.filter((id) => !ok.has(id));
   if (missing.length) throw notFound("Producto", { productIds: missing });
+};
+
+/**
+ * Bloquea la fila de una orden ACTIVA con un `updateMany` condicionado: editar, cancelar, abonar y anular
+ * se serializan. Si no la encuentra: 409 ORDEN_CANCELADA si existe (cancelada), 404 si no.
+ */
+const lockActive = async (tx: Tx, id: number, data: Prisma.OrderUncheckedUpdateManyInput) => {
+  const { count } = await tx.order.updateMany({ where: { id, status: "ACTIVA" }, data });
+  if (count) return;
+  if (await tx.order.findUnique({ where: { id }, select: { id: true } })) {
+    throw new HttpError(409, "ORDEN_CANCELADA", "La orden está cancelada");
+  }
+  throw notFound("Orden");
 };
 
 /**
@@ -94,7 +119,8 @@ async function applyStock(tx: Tx, delta: Map<number, Prisma.Decimal>, confirm: b
 
 const lineData = (items: OrderInput["items"]) => items.map(({ productId, kg, unitPrice }) => ({ productId, kg, unitPrice }));
 
-export function ordersRouter(prisma: PrismaClient): Router {
+/** `now` es el reloj (inyectable en tests): fecha máxima de un abono y fecha de anulación. */
+export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
   const r = Router();
   const load = async (db: Tx | PrismaClient, id: number) => {
     const row = await db.order.findUnique({ where: { id }, include: orderInclude });
@@ -152,17 +178,7 @@ export function ordersRouter(prisma: PrismaClient): Router {
         // Solo se valida el cliente si cambia: un cliente borrado después no debe impedir corregir sus órdenes.
         const current = await tx.order.findUnique({ where: { id }, select: { customerId: true } });
         if (current && current.customerId !== input.customerId) await assertCustomer(tx, input.customerId);
-        // `updateMany` condicionado a ACTIVA bloquea la fila: una edición y una cancelación simultáneas se serializan.
-        const { count } = await tx.order.updateMany({
-          where: { id, status: "ACTIVA" },
-          data: { customerId: input.customerId, concept: input.concept },
-        });
-        if (!count) {
-          if (await tx.order.findUnique({ where: { id }, select: { id: true } })) {
-            throw new HttpError(409, "ORDEN_CANCELADA", "La orden está cancelada");
-          }
-          throw notFound("Orden");
-        }
+        await lockActive(tx, id, { customerId: input.customerId, concept: input.concept });
         const old = await tx.orderItem.findMany({ where: { orderId: id }, select: { productId: true, kg: true } });
         await assertProducts(tx, input.items.map((i) => i.productId));
         const delta = stockDelta(old, input.items);
@@ -173,7 +189,17 @@ export function ordersRouter(prisma: PrismaClient): Router {
         await tx.stockMovement.createMany({
           data: [...delta].map(([productId, deltaKg]) => ({ productId, orderId: id, deltaKg, reason: "ORDEN_EDITADA" as const })),
         });
-        return load(tx, id);
+        const updated = await load(tx, id);
+        // Lanzar deshace la transacción completa: líneas, stock y movimientos quedan como estaban.
+        if (new Prisma.Decimal(updated.paid).gt(updated.total)) {
+          throw new HttpError(
+            409,
+            "TOTAL_MENOR_A_ABONADO",
+            `El nuevo total ($${updated.total}) es menor a lo ya abonado ($${updated.paid})`,
+            { paid: updated.paid },
+          );
+        }
+        return updated;
       }),
     );
   });
@@ -190,8 +216,54 @@ export function ordersRouter(prisma: PrismaClient): Router {
           await tx.stockMovement.createMany({
             data: items.map((i) => ({ productId: i.productId, orderId: id, deltaKg: i.kg, reason: "ORDEN_CANCELADA" as const })),
           });
+          // Los abonos vigentes se anulan junto con la orden (misma transacción).
+          await tx.payment.updateMany({
+            where: { orderId: id, voidedAt: null },
+            data: { voidedAt: now(), voidReason: `Orden #${id} cancelada` },
+          });
         }
         return load(tx, id); // ya cancelada → misma respuesta; inexistente → 404
+      }),
+    );
+  });
+
+  // El abono no puede dejar el pendiente bajo 0: se compara contra el pendiente leído con la fila ya bloqueada (sin carrera).
+  r.post("/:id/payments", async (req, res) => {
+    const id = parseId(req.params.id);
+    const input = parse(paymentInput, req.body);
+    // "No futura" = antes del inicio de mañana en CDMX: cualquier hora de hoy vale.
+    if (new Date(input.paidAt) >= startOfTomorrow(now())) throw new HttpError(400, "VALIDACION", "La fecha del abono no puede ser futura");
+    const amount = new Prisma.Decimal(input.amount);
+    res.status(201).json(
+      await prisma.$transaction(async (tx) => {
+        await lockActive(tx, id, { updatedAt: now() });
+        const { pending } = await load(tx, id);
+        if (amount.gt(pending)) {
+          throw new HttpError(
+            409,
+            "ABONO_EXCEDE_PENDIENTE",
+            `El abono ($${amount.toFixed(2)}) es mayor al pendiente de la orden ($${pending})`,
+            { pending },
+          );
+        }
+        await tx.payment.create({ data: { orderId: id, amount, paidAt: new Date(input.paidAt), note: input.note || null } });
+        return load(tx, id);
+      }),
+    );
+  });
+
+  // Corregir = anular con motivo (nunca editar ni borrar). Idempotente: anular de nuevo conserva el motivo original.
+  r.post("/:id/payments/:paymentId/void", async (req, res) => {
+    const id = parseId(req.params.id);
+    const paymentId = parseId(req.params.paymentId);
+    const { reason } = parse(paymentVoidInput, req.body);
+    res.json(
+      await prisma.$transaction(async (tx) => {
+        await lockActive(tx, id, { updatedAt: now() });
+        const where = { id: paymentId, orderId: id };
+        const { count } = await tx.payment.updateMany({ where: { ...where, voidedAt: null }, data: { voidedAt: now(), voidReason: reason } });
+        if (!count && !(await tx.payment.findFirst({ where, select: { id: true } }))) throw notFound("Abono");
+        return load(tx, id);
       }),
     );
   });

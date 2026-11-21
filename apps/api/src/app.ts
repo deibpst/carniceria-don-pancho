@@ -12,7 +12,7 @@ export interface AppDeps {
   prisma: PrismaClient;
   jwtSecret: string;
   setupCode: string | undefined;
-  /** Reloj; solo se inyecta en tests (estado de cuenta). */
+  /** Reloj; solo se inyecta en tests (estado de cuenta, abonos). */
   now?: () => Date;
 }
 
@@ -23,10 +23,11 @@ export function createApp(deps: AppDeps) {
   app.use("/auth", authRouter(deps));
   // Todo lo que sigue exige Bearer (las rutas públicas están arriba).
   app.use(requireAuth(deps));
+  const now = deps.now ?? (() => new Date());
   app.use("/customers", customersRouter(deps.prisma));
-  app.use("/customers", statementRouter(deps.prisma, deps.now ?? (() => new Date())));
+  app.use("/customers", statementRouter(deps.prisma, now));
   app.use("/products", productsRouter(deps.prisma));
-  app.use("/orders", ordersRouter(deps.prisma));
+  app.use("/orders", ordersRouter(deps.prisma, now));
   app.use(errorHandler);
   return app;
 }

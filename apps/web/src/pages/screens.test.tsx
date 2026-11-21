@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
 import { mode, token } from '../auth/session'
 import { dayStartIso, monthStartYmd } from '../lib/dates'
 import { readDraft, writeDraft } from '../lib/orderDraft'
-import { baseRoutes, customerA, orderA, productA } from '../test/fixtures'
+import { baseRoutes, customerA, customerListA, orderA, productA, summaryA } from '../test/fixtures'
 import { editControls, renderApp, stubApi } from '../test/utils'
 import CustomerFormPage from './CustomerFormPage'
 
@@ -98,9 +98,25 @@ describe('órdenes', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === '/api/orders/3/cancel')).toBe(true))
   })
 
+  it('el listado muestra el pendiente de cada orden, tal cual lo manda la API', async () => {
+    mode.set('pc')
+    stubApi(baseRoutes)
+    renderApp(<App />, '/ordenes')
+    expect(await screen.findByText('pendiente $260.00')).toBeTruthy()
+  })
+
+  it('una orden cancelada se marca Cancelada y no muestra pendiente', async () => {
+    mode.set('pc')
+    stubApi({ ...baseRoutes, 'GET /orders': [200, [{ ...summaryA, status: 'CANCELADA', pending: '0.00' }]] })
+    renderApp(<App />, '/ordenes')
+    const row = await screen.findByRole('link', { name: /#3/ })
+    expect(within(row).getByText('Cancelada')).toBeTruthy()
+    expect(within(row).queryByText(/pendiente/)).toBeNull()
+  })
+
   it('una orden cancelada no ofrece editar ni cancelar', async () => {
     mode.set('pc')
-    stubApi({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, status: 'CANCELADA' }] })
+    stubApi({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, status: 'CANCELADA', pending: '0.00' }] })
     renderApp(<App />, '/ordenes/3')
     await screen.findByText('Fiesta')
     expect(editControls(document.body)).toEqual([])
@@ -108,6 +124,14 @@ describe('órdenes', () => {
 })
 
 describe('clientes', () => {
+  it('la lista muestra el saldo pendiente de cada cliente', async () => {
+    mode.set('pc')
+    stubApi({ ...baseRoutes, 'GET /customers': [200, [customerListA, { ...customerListA, id: 2, name: 'Beto', pending: '0.00' }]] })
+    renderApp(<App />, '/clientes')
+    expect(await screen.findByText('Saldo pendiente $260.00')).toBeTruthy()
+    expect(screen.getByText('Saldo pendiente $0.00')).toBeTruthy()
+  })
+
   it('borrar pide confirmación en la fila y manda DELETE', async () => {
     mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'DELETE /customers/1': [204, null] })

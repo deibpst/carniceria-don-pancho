@@ -86,7 +86,8 @@ export default function OrdersPage() {
                 </div>
                 <div className="row-main">
                   <strong>{money(o.total)}</strong>
-                  {o.status === 'CANCELADA' && <span className="muted">Cancelada</span>}
+                  {/* Una cancelada no debe nada: "pendiente $0.00" la haría parecer saldada. */}
+                  {o.status === 'ACTIVA' ? <span className="muted">pendiente {money(o.pending)}</span> : <span className="muted">Cancelada</span>}
                 </div>
               </Link>
             </li>

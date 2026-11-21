@@ -25,6 +25,33 @@ describe('buildStatementDoc', () => {
     expect(t).toContain('Zopoco, Michoacán')
   })
 
+  it('por orden: abonado y pendiente; abonos del periodo con su orden, anulados con motivo; saldo pendiente total al final', () => {
+    const t = text(
+      buildStatementDoc(
+        { ...statementA, orders: [{ ...statementA.orders[0], paid: '1000.00', pending: '2345.60' }], balance: '12345.60', total: '3345.60' },
+        'logo-url',
+      ),
+    )
+    expect(t).toContain('Abonado: $1,000.00 · Pendiente: $2,345.60')
+    expect(t).toContain('Abonos del periodo')
+    expect(t).toContain('Abono a orden #3 (Fiesta, 10 nov 2026)')
+    expect(t).toContain('12 nov 2026')
+    expect(t).toContain('$100.00')
+    expect(t).toContain('$260.00') // pendiente actual de la orden del abono
+    expect(t).toContain('Anulado: Error de captura')
+    expect(t).toContain('"decoration":"lineThrough"') // el monto anulado va tachado
+    expect(t).toContain('Total del periodo: $3,345.60') // se conserva
+    expect(t).toContain('Saldo pendiente total: $12,345.60')
+    expect(t.indexOf('Saldo pendiente total')).toBeGreaterThan(t.indexOf('Abonos del periodo'))
+    expect(t.indexOf('Abonos del periodo')).toBeGreaterThan(t.indexOf('Total del periodo'))
+  })
+
+  it('sin abonos dice que no hay y aun así muestra el saldo', () => {
+    const t = text(buildStatementDoc({ ...statementA, payments: [], balance: '500.00' }, 'logo-url'))
+    expect(t).toContain('Sin abonos en este periodo.')
+    expect(t).toContain('Saldo pendiente total: $500.00')
+  })
+
   it('sin órdenes dice que no hay y muestra el total de la API', () => {
     const t = text(buildStatementDoc({ ...statementA, orders: [], total: '0.00' }, 'logo-url'))
     expect(t).toContain('Sin órdenes en este periodo.')
