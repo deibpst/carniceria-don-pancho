@@ -19,7 +19,7 @@ const positivePrice = fitting(8, 2).refine(positive, "Debe ser mayor a 0");
 const id = z.number().int().positive();
 const isoDate = z.iso.datetime();
 
-export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS"]);
+export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS", "CORTES_PREMIUM"]);
 export const orderStatus = z.enum(["ACTIVA", "CANCELADA"]);
 export const period = z.enum(["week", "fortnight", "month", "year"]);
 

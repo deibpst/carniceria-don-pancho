@@ -70,6 +70,14 @@ describe("POST /products", () => {
     expect(r.body).not.toHaveProperty("deletedAt");
   });
 
+  it("CORTES_PREMIUM se crea → 201 y va al final del orden por categoría", async () => {
+    const r = await post({ name: "Rib eye", category: "CORTES_PREMIUM", price: "300" });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ category: "CORTES_PREMIUM" });
+    await make("Chorizo", "EMBUTIDOS");
+    expect(names(await list())).toEqual(["Chorizo", "Rib eye"]);
+  });
+
   it.each([
     ["nombre vacío", { name: "  ", category: "POLLO", price: "10" }],
     ["categoría inválida", { name: "x", category: "PESCADO", price: "10" }],

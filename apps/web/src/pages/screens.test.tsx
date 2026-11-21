@@ -5,7 +5,7 @@ import App from '../App'
 import { mode, token } from '../auth/session'
 import { dayStartIso, monthStartYmd } from '../lib/dates'
 import { readDraft, writeDraft } from '../lib/orderDraft'
-import { baseRoutes, customerA, orderA } from '../test/fixtures'
+import { baseRoutes, customerA, orderA, productA } from '../test/fixtures'
 import { editControls, renderApp, stubApi } from '../test/utils'
 import CustomerFormPage from './CustomerFormPage'
 
@@ -156,6 +156,15 @@ describe('clientes', () => {
 })
 
 describe('productos', () => {
+  it('lista la categoría Cortes premium', async () => {
+    mode.set('pc')
+    const premium = { ...productA, id: 9, name: 'Rib eye', category: 'CORTES_PREMIUM' as const }
+    stubApi({ ...baseRoutes, 'GET /products': [200, [productA, premium]] })
+    renderApp(<App />, '/productos')
+    expect(await screen.findByRole('heading', { name: 'Cortes premium' })).toBeTruthy()
+    expect(screen.getByText('Rib eye')).toBeTruthy()
+  })
+
   it('ajustar stock manda deltaKg como string y nota opcional', async () => {
     mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'POST /products/7/stock-adjust': [200, baseRoutes['GET /products'][1]] })

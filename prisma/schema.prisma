@@ -13,6 +13,7 @@ enum Category {
   PUERCO
   POLLO
   EMBUTIDOS
+  CORTES_PREMIUM
 }
 
 enum OrderStatus {
