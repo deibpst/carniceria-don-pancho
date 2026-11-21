@@ -22,7 +22,8 @@ presentan opciones.
   orden se ofrece reutilizar el precio anterior del producto o ingresar uno
   nuevo. Los precios pueden variar.
 - Cada orden lleva un **concepto**.
-- Estado de cuenta: **solo suma órdenes** (sin pagos/abonos ni saldo). **No
+- Estado de cuenta: suma órdenes y **muestra abonos y saldo** (cambio
+  2026-11-20, ver sección 5; antes "sin abonos ni saldo"). **No
   tiene validez legal ni fiscal**: es una nota para el cliente. Debe verse
   profesional: dirección del negocio, precios claros, información precisa.
 - Periodos del PDF: **calendario** (el que contiene el día en que se presiona
@@ -85,9 +86,9 @@ presentan opciones.
 
 ### Inventario / productos
 - ADMIN agrega/elimina productos, agrega y cambia precios.
-- Todo se pesa en **kg**. Stock por producto con **ajustes manuales**.
-- No se registra pieza de origen ni despiece: el inventario es la lista del
-  dueño tal cual (sección 4).
+- Se cobra siempre por **kg**. Stock por producto con **ajustes manuales**.
+  Desde 2026-11-20 un producto puede contarse **por pieza** y existe el
+  despiece por animal (sección 5; antes "todo en kg, sin despiece").
 - Catálogo agrupado por animal (Res, Puerco, Pollo, Embutidos); Res se
   subdivide en carne y vísceras.
 
@@ -238,7 +239,8 @@ Decidido (usuario, relayando al dueño):
 - Los 6 cuartos (trasero/delantero × becerro/vaquilla/vaca) son **productos
   separados**, cada uno con su stock.
 - Pezcuezo, cabeza de puerco, cuero y patas: el dueño dijo "ignóralo"; **no
-  van al catálogo**. El pezcuezo se incluye en el precio del cuarto
+  van al catálogo** (SUPERADO 2026-11-20, sección 5: el usuario crea el
+pezcuezo y su precio). El pezcuezo se incluía en el precio del cuarto
   delantero.
 
 Puerco: **"canal de puerco" ($65/kg) es el único producto** de la categoría
@@ -272,3 +274,48 @@ PENDIENTE al implementar (no verificado):
 
 ### 3.7 Verificación
 Costos y límites vigentes de cualquier proveedor antes de comprometerse.
+
+## 5. Cambios pedidos por el cliente (2026-11-20, fuente: `new.md`)
+
+Todo lo de esta sección lo decidió el usuario. Reemplaza lo contrario de
+secciones anteriores.
+
+### Cortes premium
+- Nueva categoría **Cortes premium**, al **final** de la lista. Solo la
+  categoría: productos y precios los crea y edita el usuario.
+
+### Productos por pieza
+- Cada producto tiene un interruptor "se cuenta por pieza". Apagado = igual
+  que hoy (stock en kg).
+- Encendido: el stock se cuenta en **piezas**; la línea de orden lleva
+  **Cantidad (piezas, obligatoria)** y **Peso (kg)**. El precio sigue por kg y
+  el total es kg × $/kg (ej. Pezcuezo de becerro, 1 pz, 20 kg, $120 =
+  $2,400). La orden descuenta piezas.
+- a) Editar órdenes viejas: una línea SIN piezas de un producto por pieza solo
+  se permite si la orden original ya tenía una línea en kg de ese producto
+  (línea heredada; sigue moviendo `stockKg`). Las líneas nuevas siguen el
+  modo actual del producto.
+- b) Cambiar el interruptor se bloquea mientras el stock de la unidad actual
+  sea distinto de 0 ("Ajusta el stock a 0 antes de cambiar el modo"). Apagarlo
+  también se bloquea si el producto es pieza de algún animal. Nunca se
+  reinicia nada en silencio.
+
+### Animales y llegadas
+- El usuario define animales (ej. Becerro = 1 pezcuezo + 2 cuartos delanteros
+  + 2 cuartos traseros): nombre + piezas (producto × cantidad, mínimo una).
+- Pantalla propia "Registrar llegada": animal y cantidad (entero 1 a 100);
+  suma las piezas al stock y deja bitácora.
+
+### Abonos (ligados a una orden)
+- Un abono tiene monto, fecha (editable, no futura) y nota opcional. Sin forma
+  de pago.
+- Abono mayor al pendiente de la orden: aviso y bloqueo. Editar una orden de
+  modo que su total quede por debajo de lo abonado: bloqueo con aviso.
+- Corrección: **anular con motivo obligatorio** (no se edita ni se borra).
+- Cancelar una orden con abonos: aviso con el monto abonado y confirmación;
+  al confirmar los abonos se anulan con motivo "Orden #N cancelada".
+- Estado de cuenta (PDF y pantalla): órdenes del periodo con abonado y
+  pendiente; abonos del periodo por fecha del abono con el número de orden
+  (incluye órdenes de periodos anteriores y abonos anulados con su motivo);
+  **saldo pendiente total** del cliente (todas sus órdenes activas).
+- El saldo pendiente también se ve en la lista de órdenes y en la de clientes.
