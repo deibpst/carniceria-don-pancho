@@ -26,6 +26,7 @@ enum StockReason {
   ORDEN
   ORDEN_EDITADA
   ORDEN_CANCELADA
+  LLEGADA_ANIMAL
 }
 
 // Único usuario (dueño). id fijo en 1: la PK impide un segundo usuario aunque dos
@@ -53,16 +54,20 @@ model Customer {
 }
 
 model Product {
-  id        Int       @id @default(autoincrement())
-  name      String
-  category  Category
-  price     Decimal   @db.Decimal(10, 2) // $ por kg, precio vigente
-  stockKg   Decimal   @default(0) @db.Decimal(10, 3) // puede ser negativo: se advierte, no se bloquea
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id           Int      @id @default(autoincrement())
+  name         String
+  category     Category
+  price        Decimal  @db.Decimal(10, 2) // $ por kg, precio vigente
+  stockKg      Decimal  @default(0) @db.Decimal(10, 3) // puede ser negativo: se advierte, no se bloquea
+  // Producto "por pieza": el stock se cuenta en stockPieces (stockKg queda congelado). Cobro siempre por kg.
+  countsPieces Boolean  @default(false)
+  stockPieces  Int      @default(0) // puede ser negativo, igual que stockKg
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   orderItems     OrderItem[]
   stockMovements StockMovement[]
+  animalPieces   AnimalPiece[]
 
   @@index([category])
 }
@@ -78,6 +83,7 @@ model Order {
 
   items          OrderItem[]
   stockMovements StockMovement[]
+  payments       Payment[]
 
   // estado de cuenta: órdenes ACTIVA de un cliente en un rango de fechas
   @@index([customerId, status, createdAt])
@@ -92,6 +98,7 @@ model OrderItem {
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   kg        Decimal @db.Decimal(10, 3)
   unitPrice Decimal @db.Decimal(10, 2) // $ por kg al momento de la orden
+  pieces    Int? // con valor: la línea movió stockPieces; null: movió stockKg (línea en kg o heredada)
 
   @@index([orderId])
   @@index([productId, orderId]) // buscar último precio usado del producto
@@ -99,15 +106,53 @@ model OrderItem {
 
 // Bitácora: delta con signo (negativo = sale stock).
 model StockMovement {
-  id        Int         @id @default(autoincrement())
-  productId Int
-  product   Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
-  orderId   Int?
-  order     Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  deltaKg   Decimal     @db.Decimal(10, 3)
-  reason    StockReason
-  note      String?
-  createdAt DateTime    @default(now())
+  id          Int         @id @default(autoincrement())
+  productId   Int
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  orderId     Int?
+  order       Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  deltaKg     Decimal     @db.Decimal(10, 3)
+  deltaPieces Int         @default(0) // movimientos por pieza: deltaKg = 0
+  reason      StockReason
+  note        String?
+  createdAt   DateTime    @default(now())
 
   @@index([productId, createdAt])
+}
+
+// Abono a una orden. Nunca se edita ni se borra: se anula con motivo (voidedAt/voidReason).
+// paidAt = fecha elegida por el usuario (inicio del día CDMX); createdAt = cuándo se capturó.
+model Payment {
+  id         Int       @id @default(autoincrement())
+  orderId    Int
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amount     Decimal   @db.Decimal(10, 2)
+  paidAt     DateTime
+  note       String?
+  voidedAt   DateTime?
+  voidReason String?
+  createdAt  DateTime  @default(now())
+
+  @@index([orderId])
+  @@index([paidAt])
+}
+
+// Animal = receta definida por el usuario (ej. Becerro = 1 pezcuezo + 2 delanteros + 2 traseros).
+// Sin borrado: no hay ruta para eliminarlos.
+model Animal {
+  id        Int           @id @default(autoincrement())
+  name      String        @unique
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  pieces    AnimalPiece[]
+}
+
+model AnimalPiece {
+  animalId  Int
+  animal    Animal  @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int // piezas del producto por animal, >= 1
+
+  @@id([animalId, productId])
 }

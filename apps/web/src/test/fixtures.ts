@@ -3,8 +3,8 @@ import type { Customer, Order, OrderSummary, Product, Statement } from '@don-pan
 const stamp = { createdAt: '2026-11-10T18:00:00.000Z', updatedAt: '2026-11-10T18:00:00.000Z' }
 
 export const customerA: Customer = { id: 1, name: 'Ana Pérez', phone: '5512345678', ...stamp }
-export const productA: Product = { id: 7, name: 'Bistec', category: 'RES_CARNE', price: '180.00', stockKg: '25.000', ...stamp }
-export const productB: Product = { id: 8, name: 'Chorizo', category: 'EMBUTIDOS', price: '120.00', stockKg: '5.000', ...stamp }
+export const productA: Product = { id: 7, name: 'Bistec', category: 'RES_CARNE', price: '180.00', stockKg: '25.000', countsPieces: false, stockPieces: 0, ...stamp }
+export const productB: Product = { id: 8, name: 'Chorizo', category: 'EMBUTIDOS', price: '120.00', stockKg: '5.000', countsPieces: false, stockPieces: 0, ...stamp }
 
 export const orderA: Order = {
   id: 3,
@@ -13,10 +13,13 @@ export const orderA: Order = {
   concept: 'Fiesta',
   status: 'ACTIVA',
   total: '360.00',
-  items: [{ id: 11, productId: 7, productName: 'Bistec', kg: '2.000', unitPrice: '180.00', lineTotal: '360.00' }],
+  items: [{ id: 11, productId: 7, productName: 'Bistec', kg: '2.000', unitPrice: '180.00', lineTotal: '360.00', pieces: null }],
+  paid: '0.00',
+  pending: '360.00',
+  payments: [],
   ...stamp,
 }
-export const { items: _items, ...orderSummaryA } = orderA
+export const { items: _items, payments: _payments, ...orderSummaryA } = orderA
 export const summaryA: OrderSummary = orderSummaryA
 
 export const statementA: Statement = {
@@ -24,6 +27,8 @@ export const statementA: Statement = {
   range: { from: '2026-11-01T06:00:00.000Z', to: '2026-12-01T06:00:00.000Z' },
   orders: [orderA],
   total: '360.00',
+  payments: [],
+  balance: '360.00',
 }
 
 /** Respuestas base para renderizar cualquier pantalla con datos. */

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { customer, customerCreate, decimalString, orderItemInput, phone, productCreate, stockAdjustInput } from "@don-pancho/contract";
+import {
+  animalInput, arrivalInput, customer, customerCreate, decimalString, orderItemInput, paymentInput, paymentVoidInput, phone,
+  productCreate, stockAdjustInput,
+} from "@don-pancho/contract";
 
 describe("contract primitives", () => {
   it("phone acepta exactamente 10 dígitos", () => {
@@ -33,5 +36,55 @@ describe("contract: escala y dígitos de kg y precios", () => {
   ])("%s", (_n, check, ok, bad) => {
     for (const v of ok) expect(check(v), `acepta ${v}`).toBe(true);
     for (const v of bad) expect(check(v), `rechaza ${v}`).toBe(false);
+  });
+});
+
+describe("contract: piezas, abonos y animales", () => {
+  const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
+  const line = { productId: 1, kg: "20", unitPrice: "120" };
+
+  it("pieces de línea: entero 1–100000, opcional", () => {
+    expect(ok(orderItemInput, line)).toBe(true);
+    for (const pieces of [1, 100_000]) expect(ok(orderItemInput, { ...line, pieces }), `acepta ${pieces}`).toBe(true);
+    for (const pieces of [0, -1, 1.5, 100_001, "1"]) expect(ok(orderItemInput, { ...line, pieces }), `rechaza ${pieces}`).toBe(false);
+  });
+
+  it("stockAdjustInput: exactamente uno de deltaKg / deltaPieces, ninguno 0", () => {
+    expect(ok(stockAdjustInput, { deltaKg: "1.5" })).toBe(true);
+    expect(ok(stockAdjustInput, { deltaPieces: -2 })).toBe(true);
+    for (const bad of [{}, { deltaKg: "1", deltaPieces: 1 }, { deltaPieces: 0 }, { deltaPieces: 1.5 }, { deltaKg: "0" }]) {
+      expect(ok(stockAdjustInput, bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("productCreate acepta countsPieces booleano", () => {
+    const base = { name: "x", category: "RES_CARNE", price: "10" };
+    expect(ok(productCreate, { ...base, countsPieces: true })).toBe(true);
+    expect(ok(productCreate, { ...base, countsPieces: "si" })).toBe(false);
+  });
+
+  it("paymentInput: monto > 0 con 2 decimales, fecha ISO; paymentVoidInput exige motivo", () => {
+    const base = { amount: "500", paidAt: "2026-11-20T06:00:00.000Z" };
+    expect(ok(paymentInput, base)).toBe(true);
+    expect(ok(paymentInput, { ...base, note: "efectivo" })).toBe(true);
+    for (const amount of ["0", "-5", "10.999", "100000000"]) expect(ok(paymentInput, { ...base, amount }), amount).toBe(false);
+    expect(ok(paymentInput, { ...base, paidAt: "ayer" })).toBe(false);
+    expect(ok(paymentVoidInput, { reason: "Monto mal capturado" })).toBe(true);
+    expect(ok(paymentVoidInput, { reason: "   " })).toBe(false);
+  });
+
+  it("animalInput: ≥1 pieza, cantidad entera ≥1, sin productos repetidos", () => {
+    const piece = (productId: number, quantity: number) => ({ productId, quantity });
+    expect(ok(animalInput, { name: "Becerro", pieces: [piece(1, 1), piece(2, 2)] })).toBe(true);
+    expect(ok(animalInput, { name: "Becerro", pieces: [] })).toBe(false);
+    expect(ok(animalInput, { name: "Becerro", pieces: [piece(1, 0)] })).toBe(false);
+    expect(ok(animalInput, { name: "Becerro", pieces: [piece(1, 1.5)] })).toBe(false);
+    expect(ok(animalInput, { name: "Becerro", pieces: [piece(1, 1), piece(1, 2)] })).toBe(false);
+    expect(ok(animalInput, { name: " ", pieces: [piece(1, 1)] })).toBe(false);
+  });
+
+  it("arrivalInput: count entero 1–100", () => {
+    for (const count of [1, 100]) expect(ok(arrivalInput, { count }), `acepta ${count}`).toBe(true);
+    for (const count of [0, 101, 1.5, "2"]) expect(ok(arrivalInput, { count }), `rechaza ${count}`).toBe(false);
   });
 });

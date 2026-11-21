@@ -144,7 +144,7 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
           <ul>
             {shortages.map((s) => (
               <li key={s.productId}>
-                {productName(s.productId)}: se necesitan {s.requestedKg} kg y hay {s.availableKg} kg
+                {productName(s.productId)}: se necesitan {s.requested} {s.unit === 'kg' ? 'kg' : 'pz'} y hay {s.available} {s.unit === 'kg' ? 'kg' : 'pz'}
               </li>
             ))}
           </ul>

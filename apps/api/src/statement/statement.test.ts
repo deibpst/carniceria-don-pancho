@@ -15,6 +15,9 @@ beforeAll(async () => {
 afterAll(() => api.close());
 beforeEach(async () => {
   // Orden por las FK Restrict.
+  await api.prisma.payment.deleteMany();
+  await api.prisma.animalPiece.deleteMany();
+  await api.prisma.animal.deleteMany();
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();

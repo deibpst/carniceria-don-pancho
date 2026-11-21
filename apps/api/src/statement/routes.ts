@@ -29,6 +29,9 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
       range: { from: from.toISOString(), to: to.toISOString() },
       orders,
       total: orderTotal(orders.map((o) => new Prisma.Decimal(o.total))).toFixed(2),
+      // PARTE 2 (abonos): placeholders para que la respuesta cumpla el contrato; el cálculo real va allí.
+      payments: [],
+      balance: "0.00",
     });
   });
 

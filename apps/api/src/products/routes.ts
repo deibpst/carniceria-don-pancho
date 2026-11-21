@@ -16,6 +16,8 @@ const toProduct = (p: Row): Product => ({
   category: p.category,
   price: p.price.toFixed(2),
   stockKg: p.stockKg.toFixed(3),
+  countsPieces: p.countsPieces,
+  stockPieces: p.stockPieces,
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
 });
@@ -49,6 +51,8 @@ export function productsRouter(prisma: PrismaClient): Router {
   r.post("/:id/stock-adjust", async (req, res) => {
     const where = { id: parseId(req.params.id) };
     const { deltaKg, note } = parse(stockAdjustInput, req.body);
+    // shortcut: el ajuste por piezas llega con Parte 3 (productos por pieza).
+    if (deltaKg === undefined) throw new HttpError(400, "VALIDACION", "El ajuste por piezas aún no está disponible");
     const data = {
       stockKg: { increment: deltaKg },
       stockMovements: { create: { deltaKg, reason: "AJUSTE_MANUAL" as const, note } },

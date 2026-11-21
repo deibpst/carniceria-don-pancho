@@ -12,6 +12,9 @@ beforeAll(async () => {
 afterAll(() => api.close());
 beforeEach(async () => {
   // Orden por las FK Restrict.
+  await api.prisma.payment.deleteMany();
+  await api.prisma.animalPiece.deleteMany();
+  await api.prisma.animal.deleteMany();
   await api.prisma.stockMovement.deleteMany();
   await api.prisma.orderItem.deleteMany();
   await api.prisma.order.deleteMany();
@@ -100,8 +103,8 @@ describe("POST /orders", () => {
     expect(r.body.code).toBe("STOCK_INSUFICIENTE");
     // Lomo: 4+7 = 11 > 10 (suma de líneas); Pollo: 2.5 > 1. Chorizo alcanza → no aparece.
     expect(r.body.details).toEqual([
-      { productId: p1, requestedKg: "11.000", availableKg: "10.000" },
-      { productId: p2, requestedKg: "2.500", availableKg: "1.000" },
+      { productId: p1, unit: "kg", requested: "11.000", available: "10.000" },
+      { productId: p2, unit: "kg", requested: "2.500", available: "1.000" },
     ]);
     expect(await api.prisma.order.count()).toBe(0);
     expect(await api.prisma.stockMovement.count()).toBe(0);
@@ -184,6 +187,30 @@ describe("GET /orders/:id", () => {
     expect((await get(999999)).status).toBe(404);
     expect((await get(999999)).body.code).toBe("NO_ENCONTRADO");
     expect((await api.call("GET", "/orders/abc", undefined, token)).status).toBe(400);
+  });
+});
+
+describe("abonado y pendiente (fundaciones: solo lectura)", () => {
+  it("sin abonos: paid 0.00, pending = total; los abonos anulados no cuentan; el listado conserva paid/pending sin payments", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Bistec");
+    const id = asOrder(await post(body(c, [[p, "2", "180"]]))).id; // total 360.00
+    expect(asOrder(await get(id))).toMatchObject({ paid: "0.00", pending: "360.00", payments: [] });
+
+    const base = { orderId: id, paidAt: new Date("2026-11-20T06:00:00Z") };
+    await api.prisma.payment.create({ data: { ...base, amount: "100.10" } });
+    await api.prisma.payment.create({ data: { ...base, amount: "50", voidedAt: new Date(), voidReason: "Error" } });
+    const o = asOrder(await get(id));
+    expect(o).toMatchObject({ paid: "100.10", pending: "259.90" });
+    expect(o.payments.map((x) => [x.amount, x.voidedAt !== null, x.voidReason])).toEqual([
+      ["100.10", false, null],
+      ["50.00", true, "Error"],
+    ]);
+
+    const [row] = (await list()).body as unknown as Record<string, unknown>[];
+    expect(row).toMatchObject({ paid: "100.10", pending: "259.90" });
+    expect(row).not.toHaveProperty("payments");
+    expect(row).not.toHaveProperty("items");
   });
 });
 
@@ -275,7 +302,7 @@ describe("PUT /orders/:id (editar con diff de stock)", () => {
     const r = await put(o.id, body(c, [[p, "12", "10"]], { concept: "Cambio" })); // necesita +6, hay 4
     expect(r.status).toBe(409);
     expect(r.body.code).toBe("STOCK_INSUFICIENTE");
-    expect(r.body.details).toEqual([{ productId: p, requestedKg: "6.000", availableKg: "4.000" }]);
+    expect(r.body.details).toEqual([{ productId: p, unit: "kg", requested: "6.000", available: "4.000" }]);
     expect(await stockOf(p)).toBe("4.000");
     expect(asOrder(await get(o.id))).toMatchObject({ concept: "Pedido", total: "60.00" });
     expect(await movements(o.id)).toHaveLength(1);

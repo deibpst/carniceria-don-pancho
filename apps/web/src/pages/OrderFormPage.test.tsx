@@ -89,7 +89,7 @@ describe('OrderFormPage', () => {
     let calls = 0
     const fetchMock = stubApi({
       ...baseRoutes,
-      'POST /orders': [409, { code: 'STOCK_INSUFICIENTE', message: 'Stock insuficiente', details: [{ productId: 7, requestedKg: '30.000', availableKg: '25.000' }] }],
+      'POST /orders': [409, { code: 'STOCK_INSUFICIENTE', message: 'Stock insuficiente', details: [{ productId: 7, unit: 'kg', requested: '30.000', available: '25.000' }] }],
     })
     // Segunda llamada (con confirmOverstock) responde 201.
     const original = fetchMock.getMockImplementation()!

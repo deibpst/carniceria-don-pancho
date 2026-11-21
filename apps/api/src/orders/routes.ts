@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { orderInput, orderListQuery, type Order, type OrderInput } from "@don-pancho/contract";
+import { orderInput, orderListQuery, type Order, type OrderInput, type StockShortage } from "@don-pancho/contract";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, parse, parseId } from "../errors.js";
 import { lineTotal, orderTotal } from "./money.js";
@@ -10,19 +10,23 @@ type Tx = Prisma.TransactionClient;
 export const orderInclude = {
   customer: { select: { name: true } },
   items: { include: { product: { select: { name: true } } }, orderBy: { id: "asc" } },
+  payments: { orderBy: [{ paidAt: "asc" }, { id: "asc" }] },
 } satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 // Mapeo explícito; los totales se calculan aquí, nunca se guardan (P8). Decimal sale con la escala de la columna.
 export const toOrder = (o: Row): Order => {
   const lines = o.items.map((i) => lineTotal(i.kg, i.unitPrice));
+  const total = orderTotal(lines);
+  // Anulados no cuentan. Todo en Decimal: nunca floats al comparar contra el pendiente.
+  const paid = o.payments.reduce((sum, p) => (p.voidedAt ? sum : sum.add(p.amount)), new Prisma.Decimal(0));
   return {
     id: o.id,
     customerId: o.customerId,
     customerName: o.customer.name,
     concept: o.concept,
     status: o.status,
-    total: orderTotal(lines).toFixed(2),
+    total: total.toFixed(2),
     items: o.items.map((i, n) => ({
       id: i.id,
       productId: i.productId,
@@ -30,12 +34,25 @@ export const toOrder = (o: Row): Order => {
       kg: i.kg.toFixed(3),
       unitPrice: i.unitPrice.toFixed(2),
       lineTotal: lines[n]!.toFixed(2),
+      pieces: i.pieces,
     })),
     createdAt: o.createdAt.toISOString(),
     updatedAt: o.updatedAt.toISOString(),
+    paid: paid.toFixed(2),
+    pending: total.minus(paid).toFixed(2),
+    payments: o.payments.map((p) => ({
+      id: p.id,
+      orderId: p.orderId,
+      amount: p.amount.toFixed(2),
+      paidAt: p.paidAt.toISOString(),
+      note: p.note,
+      createdAt: p.createdAt.toISOString(),
+      voidedAt: p.voidedAt?.toISOString() ?? null,
+      voidReason: p.voidReason,
+    })),
   };
 };
-const toSummary = ({ items: _items, ...rest }: Order) => rest;
+const toSummary = ({ items: _items, payments: _payments, ...rest }: Order) => rest;
 
 const notFound = (what: string, details?: unknown) => new HttpError(404, "NO_ENCONTRADO", `${what} no encontrado`, details);
 
@@ -61,7 +78,7 @@ const assertProducts = async (tx: Tx, productIds: number[]) => {
  * producto queda bajo 0 por una salida y no hay `confirm`, lanza 409 y la transacción deshace todo.
  */
 async function applyStock(tx: Tx, delta: Map<number, Prisma.Decimal>, confirm: boolean | undefined) {
-  const shortages: { productId: number; requestedKg: string; availableKg: string }[] = [];
+  const shortages: StockShortage[] = [];
   for (const [productId, d] of delta) {
     const { stockKg } = await tx.product.update({
       where: { id: productId },
@@ -69,7 +86,7 @@ async function applyStock(tx: Tx, delta: Map<number, Prisma.Decimal>, confirm: b
       select: { stockKg: true },
     });
     if (d.isNegative() && stockKg.isNegative()) {
-      shortages.push({ productId, requestedKg: d.neg().toFixed(3), availableKg: stockKg.minus(d).toFixed(3) });
+      shortages.push({ productId, unit: "kg", requested: d.neg().toFixed(3), available: stockKg.minus(d).toFixed(3) });
     }
   }
   if (shortages.length && !confirm) throw new HttpError(409, "STOCK_INSUFICIENTE", "Stock insuficiente", shortages);
