@@ -299,6 +299,11 @@ secciones anteriores.
   sea distinto de 0 ("Ajusta el stock a 0 antes de cambiar el modo"). Apagarlo
   también se bloquea si el producto es pieza de algún animal. Nunca se
   reinicia nada en silencio.
+- c) Líneas heredadas: cancelar o editar una orden vieja con línea en kg de un
+  producto que hoy es por pieza sigue moviendo su `stockKg` (congelado). Se
+  **muestra, no se bloquea**: cuando el producto es por pieza y `stockKg` ≠ 0,
+  la lista de productos y la pantalla de ajustar stock muestran
+  "+ X kg de órdenes anteriores", y el ajuste en kg solo se permite hacia 0.
 
 ### Animales y llegadas
 - El usuario define animales (ej. Becerro = 1 pezcuezo + 2 cuartos delanteros
@@ -309,6 +314,10 @@ secciones anteriores.
 ### Abonos (ligados a una orden)
 - Un abono tiene monto, fecha (editable, no futura) y nota opcional. Sin forma
   de pago.
+- La fecha del abono no puede ser futura: debe ser anterior al inicio del día
+  de mañana en CDMX.
+- No se puede abonar ni anular manualmente un abono de una orden cancelada
+  (409); al cancelar la orden sus abonos se anulan solos.
 - Abono mayor al pendiente de la orden: aviso y bloqueo. Editar una orden de
   modo que su total quede por debajo de lo abonado: bloqueo con aviso.
 - Corrección: **anular con motivo obligatorio** (no se edita ni se borra).
