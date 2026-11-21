@@ -8,7 +8,7 @@ import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
 import { BUSINESS } from '../lib/business'
-import { periodLabelText } from '../lib/labels'
+import { periodLabelText, qtyLabel } from '../lib/labels'
 import { formatDay, moneyGrouped, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { useCanEdit } from '../mode'
@@ -97,7 +97,7 @@ export default function StatementPage() {
                 <div className="row-main">
                   <span>{l.productName}</span>
                   <span className="muted">
-                    {l.kg} kg × {moneyGrouped(l.unitPrice)}
+                    {qtyLabel(l)} × {moneyGrouped(l.unitPrice)}
                   </span>
                 </div>
                 <span>{moneyGrouped(l.lineTotal)}</span>

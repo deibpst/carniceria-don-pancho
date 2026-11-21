@@ -23,16 +23,18 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       {
         table: {
           headerRows: 1,
-          widths: ['*', 'auto', 'auto', 'auto'],
+          widths: ['*', 'auto', 'auto', 'auto', 'auto'],
           body: [
             [
               cell('Producto', { bold: true, fillColor: HEADER_FILL }),
+              cell('Cant.', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Kg', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Precio/kg', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
               cell('Importe', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
             ],
             ...o.items.map((i) => [
               cell(i.productName),
+              cell(i.pieces === null ? '' : `${i.pieces} pz`, { alignment: 'right' }), // vacía en líneas por kg
               cell(i.kg, { alignment: 'right' }),
               cell(moneyGrouped(i.unitPrice), { alignment: 'right' }),
               cell(moneyGrouped(i.lineTotal), { alignment: 'right' }),

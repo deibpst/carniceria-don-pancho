@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
 import { mode, token } from '../auth/session'
 import { dayStartIso, monthStartYmd } from '../lib/dates'
 import { readDraft, writeDraft } from '../lib/orderDraft'
-import { baseRoutes, customerA, customerListA, orderA, productA, summaryA } from '../test/fixtures'
+import { baseRoutes, customerA, customerListA, orderA, productA, productPiece, summaryA } from '../test/fixtures'
 import { editControls, renderApp, stubApi } from '../test/utils'
 import CustomerFormPage from './CustomerFormPage'
 
@@ -144,7 +144,7 @@ describe('clientes', () => {
 
   it('cliente nuevo desde la orden: queda vinculado en el borrador y se conserva lo ya escrito', async () => {
     mode.set('pc')
-    writeDraft({ customerId: '', concept: 'Fiesta', items: [{ productId: '7', kg: '2', unitPrice: '175.00' }] })
+    writeDraft({ customerId: '', concept: 'Fiesta', items: [{ productId: '7', kg: '2', unitPrice: '175.00', pieces: '' }] })
     const fetchMock = stubApi({ ...baseRoutes, 'POST /customers': [201, customerA] })
     renderApp(
       <Routes>
@@ -158,7 +158,7 @@ describe('clientes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cliente' }))
     expect(await screen.findByText('orden nueva')).toBeTruthy()
     expect(bodyOf(fetchMock, 'POST', '/customers')).toEqual({ name: 'Ana Pérez', phone: '5512345678' })
-    expect(readDraft()).toEqual({ customerId: '1', concept: 'Fiesta', items: [{ productId: '7', kg: '2', unitPrice: '175.00' }] })
+    expect(readDraft()).toEqual({ customerId: '1', concept: 'Fiesta', items: [{ productId: '7', kg: '2', unitPrice: '175.00', pieces: '' }] })
   })
 
   it('sin desdeOrden vuelve al listado y no toca el borrador', async () => {
@@ -197,5 +197,132 @@ describe('productos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar ajuste' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === '/api/products/7/stock-adjust')).toBe(true))
     expect(bodyOf(fetchMock, 'POST', '/products/7/stock-adjust')).toEqual({ deltaKg: '-1.5' })
+  })
+})
+
+describe('productos por pieza', () => {
+  const withPiece = (piece = productPiece): Record<string, [number, unknown]> => ({ ...baseRoutes, 'GET /products': [200, [productA, piece]] })
+  const legacy = { ...productPiece, stockKg: '3.000' }
+
+  it('la lista muestra "stock N pz" en productos por pieza y "stock X kg" en los demás', async () => {
+    mode.set('pc')
+    stubApi(withPiece())
+    renderApp(<App />, '/productos')
+    expect((await screen.findByText('Pezcuezo')).closest('li')!.textContent).toContain('stock 4 pz')
+    expect(screen.getByText('Bistec').closest('li')!.textContent).toContain('stock 25.000 kg')
+    expect(screen.queryByText(/de órdenes anteriores/)).toBeNull() // stockKg 0: no hay resto que mostrar
+  })
+
+  it('con kg congelados de órdenes anteriores (stockKg ≠ 0) lo muestra, también en Móvil y sin controles de edición', async () => {
+    mode.set('movil')
+    stubApi(withPiece(legacy))
+    const { container } = renderApp(<App />, '/productos')
+    expect((await screen.findByText('Pezcuezo')).closest('li')!.textContent).toContain('stock 4 pz + 3.000 kg de órdenes anteriores')
+    expect(editControls(container)).toEqual([])
+    cleanup()
+    stubApi(withPiece({ ...productPiece, stockKg: '-2.000' }))
+    renderApp(<App />, '/productos')
+    expect((await screen.findByText('Pezcuezo')).closest('li')!.textContent).toContain('stock 4 pz - 2.000 kg de órdenes anteriores')
+  })
+
+  describe('formulario de producto', () => {
+    const fill = async () => {
+      fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Pezcuezo' } })
+      fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'RES_CARNE' } })
+      fireEvent.change(screen.getByLabelText('Precio por kg'), { target: { value: '120' } })
+    }
+
+    it('"Se cuenta por pieza" es una casilla con etiqueta, apagada por defecto, y manda countsPieces boolean al crear', async () => {
+      mode.set('pc')
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /products': [201, productPiece] })
+      renderApp(<App />, '/productos/nuevo')
+      await fill()
+      const box = screen.getByLabelText('Se cuenta por pieza') as HTMLInputElement
+      expect([box.type, box.checked, box.required]).toEqual(['checkbox', false, false])
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+      await waitFor(() => expect(bodyOf(fetchMock, 'POST', '/products').countsPieces).toBe(false))
+      cleanup()
+
+      const second = stubApi({ ...baseRoutes, 'POST /products': [201, productPiece] })
+      renderApp(<App />, '/productos/nuevo')
+      await fill()
+      fireEvent.click(screen.getByLabelText('Se cuenta por pieza'))
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+      await waitFor(() => expect(bodyOf(second, 'POST', '/products')).toEqual({ name: 'Pezcuezo', category: 'RES_CARNE', price: '120', countsPieces: true }))
+    })
+
+    it('al editar parte del valor del producto y manda el nuevo valor en el PATCH', async () => {
+      mode.set('pc')
+      const fetchMock = stubApi({ ...withPiece(), 'PATCH /products/9': [200, productPiece] })
+      renderApp(<App />, '/productos/9/editar')
+      const box = (await screen.findByLabelText('Se cuenta por pieza')) as HTMLInputElement
+      expect(box.checked).toBe(true)
+      fireEvent.click(box)
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+      await waitFor(() => expect(bodyOf(fetchMock, 'PATCH', '/products/9').countsPieces).toBe(false))
+    })
+
+    it.each([
+      ['MODO_CON_STOCK', 'Ajusta el stock a 0 antes de cambiar el modo'],
+      ['PRODUCTO_EN_ANIMAL', 'No se puede dejar de contar por pieza: el producto es pieza de un animal'],
+    ])('%s: muestra el mensaje del servidor y no navega', async (code, message) => {
+      mode.set('pc')
+      stubApi({ ...withPiece(), 'PATCH /products/9': [409, { code, message }] })
+      renderApp(<App />, '/productos/9/editar')
+      fireEvent.click(await screen.findByLabelText('Se cuenta por pieza'))
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+      expect((await screen.findByRole('alert')).textContent).toBe(message)
+      expect(screen.getByRole('heading', { name: 'Editar producto' })).toBeTruthy()
+    })
+  })
+
+  describe('ajustar stock', () => {
+    it('por pieza: campo "Cambio en piezas" (entero), sin campo de kg, y manda deltaPieces como número', async () => {
+      mode.set('pc')
+      const fetchMock = stubApi({ ...withPiece(), 'POST /products/9/stock-adjust': [200, productPiece] })
+      renderApp(<App />, '/productos/9/stock')
+      fireEvent.change(await screen.findByLabelText('Cambio en piezas (negativo para restar)'), { target: { value: '-2' } })
+      expect(screen.queryByLabelText(/Cambio en kg/)).toBeNull()
+      expect(screen.getByText(/Stock actual: 4 pz/)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Dejar los kg en 0' })).toBeNull() // sin kg de órdenes anteriores
+      fireEvent.change(screen.getByLabelText('Nota (opcional)'), { target: { value: ' llegó ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar ajuste' }))
+      await waitFor(() => expect(bodyOf(fetchMock, 'POST', '/products/9/stock-adjust')).toEqual({ deltaPieces: -2, note: 'llegó' }))
+    })
+
+    it('el cambio en piezas solo acepta enteros distintos de 0 de hasta 9 dígitos (el servidor rechaza lo que desborda el Int32)', async () => {
+      mode.set('pc')
+      stubApi(withPiece())
+      renderApp(<App />, '/productos/9/stock')
+      const field = (await screen.findByLabelText('Cambio en piezas (negativo para restar)')) as HTMLInputElement
+      expect(field.title).toBe('Un número entero distinto de 0, de hasta 9 dígitos')
+      const valid = (v: string) => {
+        fireEvent.change(field, { target: { value: v } })
+        return field.validity.valid
+      }
+      expect(['5', '-5', '999999999', '-999999999'].map(valid)).toEqual([true, true, true, true])
+      expect(['0', '1000000000', '-1000000000', '1.5', '+3', 'abc'].map(valid)).toEqual([false, false, false, false, false, false])
+    })
+
+    it.each([
+      ['3.000', '-3.000'],
+      ['-2.500', '2.500'],
+    ])('por pieza con %s kg de órdenes anteriores: lo muestra y "Dejar los kg en 0" manda deltaKg %s', async (stockKg, deltaKg) => {
+      mode.set('pc')
+      const fetchMock = stubApi({ ...withPiece({ ...productPiece, stockKg }), 'POST /products/9/stock-adjust': [200, productPiece] })
+      renderApp(<App />, '/productos/9/stock')
+      expect(await screen.findByText(/de órdenes anteriores/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Dejar los kg en 0' }))
+      await waitFor(() => expect(bodyOf(fetchMock, 'POST', '/products/9/stock-adjust')).toEqual({ deltaKg }))
+    })
+
+    it('por kg sigue igual: sin campo de piezas ni botón de kg en 0', async () => {
+      mode.set('pc')
+      stubApi(withPiece())
+      renderApp(<App />, '/productos/7/stock')
+      await screen.findByLabelText('Cambio en kg (negativo para restar)')
+      expect(screen.queryByLabelText(/piezas/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Dejar los kg en 0' })).toBeNull()
+    })
   })
 })

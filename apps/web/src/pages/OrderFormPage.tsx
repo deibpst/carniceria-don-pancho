@@ -1,5 +1,5 @@
 import type { Order, OrderInput } from '@don-pancho/contract'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useCustomers } from '../api/customers'
 import { stockShortages, useCreateOrder, useOrder, useUpdateOrder } from '../api/orders'
@@ -13,6 +13,43 @@ import { clearDraft, emptyDraft, emptyLine, readDraft, writeDraft, type Draft, t
 
 type Props = { initial: Draft; orderId?: number; fallbackCustomer?: { id: number; name: string } }
 
+/**
+ * Cantidad (piezas) de una línea: obligatoria en productos por pieza, antes de Kg. Dos excepciones, solo para líneas que
+ * VIENEN de la orden que se edita (el servidor cuenta cuántas se permiten): línea en kg heredada de un producto que hoy
+ * es por pieza (`legacy`: opcional, déjala vacía para conservarla) y línea por pieza de un producto que volvió a kg
+ * (se muestra para que no se pierda en silencio). Las líneas nuevas siguen el modo actual del producto.
+ */
+function PiecesField({ id, value, countsPieces, legacy, onChange }: { id: string; value: string; countsPieces: boolean; legacy: boolean; onChange: (v: string) => void }) {
+  if (!countsPieces && !value) return null
+  const hint = countsPieces
+    ? legacy
+      ? 'Línea anterior en kg: déjala vacía para conservarla'
+      : null
+    : 'Este producto ya no se cuenta por pieza: se conserva la línea anterior'
+  return (
+    <>
+      <label className="field">
+        Cantidad (piezas)
+        <input
+          className="input"
+          required={countsPieces && !legacy}
+          inputMode="numeric"
+          pattern="[1-9][0-9]{0,4}|100000"
+          title="Un número entero de 1 a 100000"
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
+      {hint && (
+        <p id={`${id}-hint`} className="muted">
+          {hint}
+        </p>
+      )}
+    </>
+  )
+}
+
 function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const navigate = useNavigate()
   const customers = useCustomers()
@@ -22,6 +59,8 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const update = useUpdateOrder()
   const mutation = orderId ? update : create
   const [form, setForm] = useState(initial)
+  // Un segundo clic antes de que la pantalla pinte "guardando" crearía la orden dos veces: `disabled` llega tarde, esto no.
+  const sending = useRef(false)
 
   // Orden nueva: el borrador sigue al formulario (P6).
   useEffect(() => {
@@ -31,6 +70,7 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const edit = (next: (f: Draft) => Draft) => {
     setForm(next)
     mutation.reset() // cualquier cambio descarta advertencias y errores anteriores
+    sending.current = false // y los callbacks de un guardado ya descartado no volverán a avisar
   }
   const setLine = (i: number, patch: Partial<DraftLine>) =>
     edit((f) => ({ ...f, items: f.items.map((l, j) => (j === i ? { ...l, ...patch } : l)) }))
@@ -38,7 +78,8 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   /** Precio inicial: el del producto al instante; si hay último precio (P12) lo reemplaza mientras el usuario no lo haya tocado. */
   async function pickProduct(i: number, productId: string) {
     const product = products.data?.find((p) => String(p.id) === productId)
-    setLine(i, { productId, unitPrice: product?.price ?? '' })
+    // Las piezas de otro producto no aplican, y una línea que cambia de producto ya no es la línea heredada.
+    setLine(i, { productId, unitPrice: product?.price ?? '', pieces: '', legacy: false })
     if (!product) return
     try {
       const last = await fetchLastPrice(product.id)
@@ -54,18 +95,27 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   }
 
   function send(confirmOverstock: boolean) {
+    if (sending.current) return
+    sending.current = true
     const input: OrderInput = {
       customerId: Number(form.customerId),
       concept: form.concept,
-      items: form.items.map((l) => ({ productId: Number(l.productId), kg: l.kg.trim(), unitPrice: l.unitPrice.trim() })),
+      // `pieces` solo en las líneas que lo llevan (productos por pieza, o una línea por pieza heredada): el servidor valida el resto.
+      items: form.items.map((l) => ({
+        productId: Number(l.productId),
+        kg: l.kg.trim(),
+        unitPrice: l.unitPrice.trim(),
+        ...(l.pieces.trim() ? { pieces: Number(l.pieces) } : {}),
+      })),
       ...(confirmOverstock ? { confirmOverstock: true } : {}),
     }
     const done = (o: Order) => {
       if (!orderId) clearDraft()
       navigate(`/ordenes/${o.id}`)
     }
-    if (orderId) update.mutate({ id: orderId, ...input }, { onSuccess: done })
-    else create.mutate(input, { onSuccess: done })
+    const callbacks = { onSuccess: done, onSettled: () => void (sending.current = false) }
+    if (orderId) update.mutate({ id: orderId, ...input }, callbacks)
+    else create.mutate(input, callbacks)
   }
 
   const shortages = stockShortages(mutation.error)
@@ -73,8 +123,7 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const customerOptions: { id: number; name: string }[] = [...(customers.data ?? [])]
   // Un cliente borrado después no impide corregir sus órdenes (P39): se conserva como opción.
   if (fallbackCustomer && !customerOptions.some((c) => c.id === fallbackCustomer.id)) customerOptions.push(fallbackCustomer)
-  const dirty = form.customerId !== '' || form.concept !== '' || form.items.some((l) => l.productId || l.kg || l.unitPrice)
-
+  const dirty = form.customerId !== '' || form.concept !== '' || form.items.some((l) => l.productId || l.kg || l.unitPrice || l.pieces)
   return (
     <form
       className="form"
@@ -112,6 +161,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
               </option>
             ))}
           </SelectField>
+          <PiecesField
+            id={`pieces-${i}`}
+            value={line.pieces}
+            countsPieces={products.data?.find((p) => String(p.id) === line.productId)?.countsPieces ?? false}
+            legacy={line.legacy === true}
+            onChange={(pieces) => setLine(i, { pieces })}
+          />
           <label className="field">
             Kg
             <input className="input" required inputMode="decimal" value={line.kg} onChange={(e) => setLine(i, { kg: e.target.value })} />
@@ -143,13 +199,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
           <p>Stock insuficiente:</p>
           <ul>
             {shortages.map((s) => (
-              <li key={s.productId}>
+              <li key={`${s.productId}-${s.unit}`}>
                 {productName(s.productId)}: se necesitan {s.requested} {s.unit === 'kg' ? 'kg' : 'pz'} y hay {s.available} {s.unit === 'kg' ? 'kg' : 'pz'}
               </li>
             ))}
           </ul>
           <div className="row-actions">
-            <button type="button" className="button" onClick={() => send(true)}>
+            <button type="button" className="button" disabled={mutation.isPending} onClick={() => send(true)}>
               Guardar de todos modos
             </button>
             <button type="button" className="button button-ghost" onClick={() => mutation.reset()}>
@@ -203,7 +259,7 @@ export default function OrderFormPage() {
             initial={{
               customerId: String(order.data.customerId),
               concept: order.data.concept,
-              items: order.data.items.map((l) => ({ productId: String(l.productId), kg: l.kg, unitPrice: l.unitPrice })),
+              items: order.data.items.map((l) => ({ productId: String(l.productId), kg: l.kg, unitPrice: l.unitPrice, pieces: l.pieces === null ? '' : String(l.pieces), legacy: l.pieces === null })),
             }}
           />
         )

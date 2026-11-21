@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { mode, token } from '../auth/session'
 import { downloadStatementPdf } from '../lib/statementPdf'
-import { baseRoutes, statementA } from '../test/fixtures'
+import { baseRoutes, statementA, statementPiece } from '../test/fixtures'
 import { renderApp, stubApi } from '../test/utils'
 
 vi.mock('../lib/statementPdf', () => ({ downloadStatementPdf: vi.fn() }))
@@ -86,6 +86,15 @@ describe('estado de cuenta', () => {
     renderApp(<App />, route)
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo generar el PDF')
+  })
+
+  it('línea por pieza: "1 pz · 20.000 kg × $120.00"; la línea en kg de la misma orden no lleva piezas', async () => {
+    mode.set('pc')
+    stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, statementPiece] })
+    renderApp(<App />, route)
+    expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
+    expect(screen.getByText('$2,400.00')).toBeTruthy()
+    expect(screen.getByText('2.000 kg × $180.00')).toBeTruthy()
   })
 
   it('en Móvil se ve la vista previa y el selector, sin PDF ni WhatsApp', async () => {

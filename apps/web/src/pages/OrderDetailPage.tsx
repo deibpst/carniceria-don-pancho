@@ -5,7 +5,7 @@ import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/dates'
-import { money } from '../lib/labels'
+import { money, qtyLabel } from '../lib/labels'
 import { useCanEdit } from '../mode'
 import OrderPayments from './OrderPayments'
 
@@ -72,7 +72,7 @@ export default function OrderDetailPage() {
                 <div className="row-main">
                   <strong>{l.productName}</strong>
                   <span className="muted">
-                    {l.kg} kg × {money(l.unitPrice)}
+                    {qtyLabel(l)} × {money(l.unitPrice)}
                   </span>
                 </div>
                 <strong>{money(l.lineTotal)}</strong>

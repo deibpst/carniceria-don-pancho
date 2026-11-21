@@ -6,8 +6,11 @@ import {
   stockAdjustInput,
   type Product,
 } from "@don-pancho/contract";
-import type { Product as Row, PrismaClient } from "../generated/prisma/client.js";
+import { Prisma, type Product as Row, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
+import { lockProducts } from "../orders/stock.js";
+
+type Tx = Prisma.TransactionClient;
 
 // Mapeo explícito; Decimal sale como string con la escala de la columna (2 y 3).
 const toProduct = (p: Row): Product => ({
@@ -21,6 +24,34 @@ const toProduct = (p: Row): Product => ({
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
 });
+
+const INT4_MAX = 2_147_483_647;
+
+/**
+ * Cambiar el modo (por kg ↔ por pieza) exige stock 0 en la unidad ACTUAL (nunca se reinicia nada en silencio);
+ * apagarlo también se bloquea si el producto es pieza de un animal, y ese aviso va primero: ajustar el
+ * stock a 0 no lo arregla. Pedir el modo que ya tiene no hace nada.
+ * Bloquea la fila: pedidos, ajustes y este cambio del mismo producto se serializan.
+ */
+async function assertModeChange(tx: Tx, id: number, next: boolean) {
+  await lockProducts(tx, [id]);
+  const cur = await tx.product.findUnique({ where: { id } });
+  if (!cur || cur.countsPieces === next) return; // inexistente: el update siguiente da 404
+  if (!next && (await tx.animalPiece.count({ where: { productId: id } }))) {
+    throw new HttpError(409, "PRODUCTO_EN_ANIMAL", "No se puede dejar de contar por pieza: el producto es pieza de un animal");
+  }
+  if (cur.countsPieces ? cur.stockPieces !== 0 : !cur.stockKg.isZero()) {
+    throw new HttpError(409, "MODO_CON_STOCK", "Ajusta el stock a 0 antes de cambiar el modo");
+  }
+}
+
+/** Producto por pieza: sus kg son un resto de órdenes anteriores y solo se pueden llevar hacia 0 (sin cruzarlo ni alejarse). */
+function assertTowardZero(stockKg: Prisma.Decimal, deltaKg: Prisma.Decimal) {
+  if (stockKg.isZero()) throw new HttpError(400, "VALIDACION", "El producto se cuenta por pieza: ajusta en piezas");
+  if (deltaKg.isNegative() === stockKg.isNegative() || deltaKg.abs().gt(stockKg.abs())) {
+    throw new HttpError(400, "VALIDACION", `Los kg de órdenes anteriores (${stockKg.toFixed(3)}) solo se pueden ajustar hacia 0`);
+  }
+}
 
 export function productsRouter(prisma: PrismaClient): Router {
   const r = Router();
@@ -40,24 +71,57 @@ export function productsRouter(prisma: PrismaClient): Router {
     res.status(201).json(toProduct(row));
   });
 
-  // Id inexistente → P2025 → 404.
+  // Id inexistente → P2025 → 404. Cambiar `countsPieces` revisa y actualiza bajo el bloqueo de la fila: ningún pedido ni ajuste se cuela en medio.
   r.patch("/:id", async (req, res) => {
-    const where = { id: parseId(req.params.id) };
+    const id = parseId(req.params.id);
     const data = parse(productUpdate, req.body);
-    res.json(toProduct(await orNotFound(prisma.product.update({ where, data }))));
+    res.json(
+      toProduct(
+        await orNotFound(
+          prisma.$transaction(async (tx) => {
+            if (data.countsPieces !== undefined) await assertModeChange(tx, id, data.countsPieces);
+            return tx.product.update({ where: { id }, data });
+          }),
+        ),
+      ),
+    );
   });
 
-  // Un solo UPDATE con escritura anidada: stock (incremento atómico en BD) y bitácora van juntos o no van.
+  // Bajo bloqueo de fila: el modo no cambia a mitad del ajuste y el chequeo "hacia 0" y el incremento no tienen carrera. Bitácora en la misma transacción.
   r.post("/:id/stock-adjust", async (req, res) => {
-    const where = { id: parseId(req.params.id) };
-    const { deltaKg, note } = parse(stockAdjustInput, req.body);
-    // shortcut: el ajuste por piezas llega con Parte 3 (productos por pieza).
-    if (deltaKg === undefined) throw new HttpError(400, "VALIDACION", "El ajuste por piezas aún no está disponible");
-    const data = {
-      stockKg: { increment: deltaKg },
-      stockMovements: { create: { deltaKg, reason: "AJUSTE_MANUAL" as const, note } },
-    };
-    res.json(toProduct(await orNotFound(prisma.product.update({ where, data }))));
+    const id = parseId(req.params.id);
+    const { deltaKg, deltaPieces, note } = parse(stockAdjustInput, req.body);
+    // stockPieces y deltaPieces son Int32 en la BD: un valor fuera de rango sería un 500.
+    if (deltaPieces !== undefined && Math.abs(deltaPieces) > INT4_MAX) throw new HttpError(400, "VALIDACION", "El cambio en piezas es demasiado grande");
+    res.json(
+      toProduct(
+        await prisma.$transaction(async (tx) => {
+          await lockProducts(tx, [id]);
+          const cur = await tx.product.findUnique({ where: { id } });
+          if (!cur) throw new HttpError(404, "NO_ENCONTRADO", "No encontrado");
+          if (deltaPieces !== undefined) {
+            if (!cur.countsPieces) throw new HttpError(400, "VALIDACION", "El producto se cuenta por kg: ajusta en kg");
+            const next = cur.stockPieces + deltaPieces;
+            if (next > INT4_MAX || next < -INT4_MAX - 1) throw new HttpError(400, "VALIDACION", "El ajuste deja las piezas fuera del rango permitido");
+            return tx.product.update({
+              where: { id },
+              data: {
+                stockPieces: { increment: deltaPieces },
+                stockMovements: { create: { deltaKg: 0, deltaPieces, reason: "AJUSTE_MANUAL", note } },
+              },
+            });
+          }
+          if (cur.countsPieces) assertTowardZero(cur.stockKg, new Prisma.Decimal(deltaKg!));
+          return tx.product.update({
+            where: { id },
+            data: {
+              stockKg: { increment: deltaKg! },
+              stockMovements: { create: { deltaKg: deltaKg!, reason: "AJUSTE_MANUAL", note } },
+            },
+          });
+        }),
+      ),
+    );
   });
 
   // Último precio en cualquier orden ACTIVA (P12). Una consulta: existencia del producto + línea más reciente.

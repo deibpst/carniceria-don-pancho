@@ -11,9 +11,9 @@ import {
 } from "@don-pancho/contract";
 import { Prisma, type Payment as PaymentRow, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, parse, parseId } from "../errors.js";
-import { lineTotal, orderTotal } from "./money.js";
+import { lineTotal, orderTotal, type Dec } from "./money.js";
 import { paidOf, startOfTomorrow } from "./payments.js";
-import { stockDelta } from "./stock.js";
+import { lockProducts, stockDelta, type StockChange } from "./stock.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -72,16 +72,39 @@ const assertCustomer = async (tx: Tx, id: number) => {
   if (!(await tx.customer.findFirst({ where: { id, deletedAt: null }, select: { id: true } }))) throw notFound("Cliente");
 };
 
-/** Los productos de las líneas deben existir. */
-const assertProducts = async (tx: Tx, productIds: number[]) => {
-  const wanted = [...new Set(productIds)];
-  const found = await tx.product.findMany({
-    where: { id: { in: wanted } },
-    select: { id: true },
-  });
-  const ok = new Set(found.map((p) => p.id));
-  const missing = wanted.filter((id) => !ok.has(id));
+/**
+ * Los productos de las líneas deben existir y cada línea debe seguir el modo del producto: por pieza →
+ * `pieces` obligatorio; por kg → sin `pieces`. Excepción (órdenes viejas, `old` = líneas actuales de la
+ * orden al editar): las líneas no tienen identidad en el PUT, así que se cuenta por producto y tipo: se
+ * aceptan tantas líneas en kg de un producto por pieza (o por pieza de un producto por kg) como tenía la
+ * orden original; las demás son nuevas y siguen el modo actual. Las filas se bloquean antes de leer el
+ * modo: un cambio de modo concurrente (PATCH /products) espera a esta transacción o ya terminó.
+ */
+const assertLines = async (tx: Tx, items: OrderInput["items"], old: { productId: number; pieces: number | null }[] = []) => {
+  const wanted = [...new Set(items.map((i) => i.productId))];
+  // También los productos de las líneas viejas: applyStock toca la unión en orden de id, y bloquear solo
+  // los nuevos invertiría el orden entre transacciones (deadlock con otra orden que toque ambos).
+  await lockProducts(tx, [...new Set([...wanted, ...old.map((o) => o.productId)])]);
+  const found = await tx.product.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true, countsPieces: true } });
+  const byId = new Map(found.map((p) => [p.id, p]));
+  const missing = wanted.filter((id) => !byId.has(id));
   if (missing.length) throw notFound("Producto", { productIds: missing });
+  const key = (productId: number, withPieces: boolean) => `${productId}:${withPieces}`;
+  const legacyLeft = new Map<string, number>();
+  for (const o of old) {
+    const k = key(o.productId, o.pieces !== null);
+    legacyLeft.set(k, (legacyLeft.get(k) ?? 0) + 1);
+  }
+  for (const { productId, pieces } of items) {
+    const p = byId.get(productId)!;
+    const withPieces = pieces !== undefined;
+    if (p.countsPieces === withPieces) continue; // sigue el modo actual
+    const left = legacyLeft.get(key(productId, withPieces)) ?? 0;
+    if (!left) {
+      throw new HttpError(400, "VALIDACION", withPieces ? `El producto ${p.name} no se cuenta por pieza` : `La cantidad de piezas es obligatoria para ${p.name}`);
+    }
+    legacyLeft.set(key(productId, withPieces), left - 1);
+  }
 };
 
 /**
@@ -102,22 +125,40 @@ const lockActive = async (tx: Tx, id: number, data: Prisma.OrderUncheckedUpdateM
  * resultante, así el chequeo de sobreventa no tiene carrera con otras transacciones. Si algún
  * producto queda bajo 0 por una salida y no hay `confirm`, lanza 409 y la transacción deshace todo.
  */
-async function applyStock(tx: Tx, delta: Map<number, Prisma.Decimal>, confirm: boolean | undefined) {
+async function applyStock(tx: Tx, delta: Map<number, StockChange>, confirm: boolean | undefined) {
   const shortages: StockShortage[] = [];
   for (const [productId, d] of delta) {
-    const { stockKg } = await tx.product.update({
+    const { stockKg, stockPieces } = await tx.product.update({
       where: { id: productId },
-      data: { stockKg: { increment: d } },
-      select: { stockKg: true },
+      data: { stockKg: { increment: d.kg }, stockPieces: { increment: d.pieces } },
+      select: { stockKg: true, stockPieces: true },
     });
-    if (d.isNegative() && stockKg.isNegative()) {
-      shortages.push({ productId, unit: "kg", requested: d.neg().toFixed(3), available: stockKg.minus(d).toFixed(3) });
+    if (d.kg.isNegative() && stockKg.isNegative()) {
+      shortages.push({ productId, unit: "kg", requested: d.kg.neg().toFixed(3), available: stockKg.minus(d.kg).toFixed(3) });
+    }
+    if (d.pieces < 0 && stockPieces < 0) {
+      shortages.push({ productId, unit: "pieza", requested: String(-d.pieces), available: String(stockPieces - d.pieces) });
     }
   }
   if (shortages.length && !confirm) throw new HttpError(409, "STOCK_INSUFICIENTE", "Stock insuficiente", shortages);
 }
 
-const lineData = (items: OrderInput["items"]) => items.map(({ productId, kg, unitPrice }) => ({ productId, kg, unitPrice }));
+const lineData = (items: OrderInput["items"]) =>
+  items.map(({ productId, kg, unitPrice, pieces }) => ({ productId, kg, unitPrice, pieces: pieces ?? null }));
+
+/** Bitácora de una línea: con `pieces` mueve deltaPieces (deltaKg 0); sin él, deltaKg. `sign` 1 devuelve stock, −1 lo saca. */
+const lineMovement = (
+  orderId: number,
+  reason: "ORDEN" | "ORDEN_CANCELADA",
+  l: { productId: number; kg: Dec; pieces?: number | null | undefined },
+  sign: 1 | -1,
+) => ({
+  productId: l.productId,
+  orderId,
+  reason,
+  deltaKg: l.pieces != null ? new Prisma.Decimal(0) : new Prisma.Decimal(l.kg).mul(sign),
+  deltaPieces: l.pieces != null ? l.pieces * sign : 0,
+});
 
 /** `now` es el reloj (inyectable en tests): fecha máxima de un abono y fecha de anulación. */
 export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
@@ -151,20 +192,13 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
     const input = parse(orderInput, req.body);
     const created = await prisma.$transaction(async (tx) => {
       await assertCustomer(tx, input.customerId);
-      await assertProducts(tx, input.items.map((i) => i.productId));
+      await assertLines(tx, input.items);
       await applyStock(tx, stockDelta([], input.items), input.confirmOverstock);
       const row = await tx.order.create({
         data: { customerId: input.customerId, concept: input.concept, items: { create: lineData(input.items) } },
         select: { id: true },
       });
-      await tx.stockMovement.createMany({
-        data: input.items.map((i) => ({
-          productId: i.productId,
-          orderId: row.id,
-          deltaKg: new Prisma.Decimal(i.kg).neg(),
-          reason: "ORDEN" as const,
-        })),
-      });
+      await tx.stockMovement.createMany({ data: input.items.map((i) => lineMovement(row.id, "ORDEN", i, -1)) });
       return load(tx, row.id);
     });
     res.status(201).json(created);
@@ -179,15 +213,19 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
         const current = await tx.order.findUnique({ where: { id }, select: { customerId: true } });
         if (current && current.customerId !== input.customerId) await assertCustomer(tx, input.customerId);
         await lockActive(tx, id, { customerId: input.customerId, concept: input.concept });
-        const old = await tx.orderItem.findMany({ where: { orderId: id }, select: { productId: true, kg: true } });
-        await assertProducts(tx, input.items.map((i) => i.productId));
+        const old = await tx.orderItem.findMany({ where: { orderId: id }, select: { productId: true, kg: true, pieces: true } });
+        await assertLines(tx, input.items, old);
         const delta = stockDelta(old, input.items);
         await applyStock(tx, delta, input.confirmOverstock);
         // Líneas se reemplazan (ids nuevos); el precio congelado de cada línea es el enviado.
         await tx.orderItem.deleteMany({ where: { orderId: id } });
         await tx.orderItem.createMany({ data: lineData(input.items).map((i) => ({ ...i, orderId: id })) });
+        // Por producto y por columna: un movimiento de kg y/o uno de piezas, solo si cambió.
         await tx.stockMovement.createMany({
-          data: [...delta].map(([productId, deltaKg]) => ({ productId, orderId: id, deltaKg, reason: "ORDEN_EDITADA" as const })),
+          data: [...delta].flatMap(([productId, d]) => [
+            ...(d.kg.isZero() ? [] : [{ productId, orderId: id, deltaKg: d.kg, reason: "ORDEN_EDITADA" as const }]),
+            ...(d.pieces === 0 ? [] : [{ productId, orderId: id, deltaKg: new Prisma.Decimal(0), deltaPieces: d.pieces, reason: "ORDEN_EDITADA" as const }]),
+          ]),
         });
         const updated = await load(tx, id);
         // Lanzar deshace la transacción completa: líneas, stock y movimientos quedan como estaban.
@@ -214,7 +252,7 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
           const items = await tx.orderItem.findMany({ where: { orderId: id }, orderBy: { id: "asc" } });
           await applyStock(tx, stockDelta(items, []), true); // solo entra stock: no hay sobreventa posible
           await tx.stockMovement.createMany({
-            data: items.map((i) => ({ productId: i.productId, orderId: id, deltaKg: i.kg, reason: "ORDEN_CANCELADA" as const })),
+            data: items.map((i) => lineMovement(id, "ORDEN_CANCELADA", i, 1)),
           });
           // Los abonos vigentes se anulan junto con la orden (misma transacción).
           await tx.payment.updateMany({

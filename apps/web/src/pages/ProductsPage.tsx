@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useProducts } from '../api/products'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
-import { categoryLabel, money } from '../lib/labels'
+import { categoryLabel, legacyKgLabel, money, stockLabel } from '../lib/labels'
 import { useCanEdit } from '../mode'
 
 export default function ProductsPage() {
@@ -36,7 +36,8 @@ export default function ProductsPage() {
                     <div className="row-main">
                       <strong>{p.name}</strong>
                       <span className="muted">
-                        {money(p.price)} por kg · stock {p.stockKg} kg
+                        {money(p.price)} por kg · stock {stockLabel(p)}
+                        {legacyKgLabel(p) && ` ${legacyKgLabel(p)}`}
                       </span>
                     </div>
                     {canEdit && (

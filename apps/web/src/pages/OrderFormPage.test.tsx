@@ -3,7 +3,7 @@ import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mode } from '../auth/session'
 import { readDraft } from '../lib/orderDraft'
-import { baseRoutes, orderA } from '../test/fixtures'
+import { baseRoutes, orderA, orderPiece, productA, productB, productPiece } from '../test/fixtures'
 import { renderApp, stubApi } from '../test/utils'
 import OrderFormPage from './OrderFormPage'
 
@@ -127,6 +127,225 @@ describe('OrderFormPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     expect(screen.queryByText('detalle')).toBeNull()
+  })
+
+  describe('productos por pieza', () => {
+    const routes = { ...baseRoutes, 'GET /products': [200, [productA, productB, productPiece]] as [number, unknown], 'GET /products/9/last-price': [200, null] as [number, unknown] }
+    const renderEdit = (order = orderPiece) => {
+      const fetchMock = stubApi({ ...routes, 'GET /orders/4': [200, order], 'PUT /orders/4': [200, order] })
+      renderApp(
+        <Routes>
+          <Route path="/ordenes/:id/editar" element={<OrderFormPage />} />
+          <Route path="/ordenes/:id" element={<p>detalle</p>} />
+        </Routes>,
+        '/ordenes/4/editar',
+      )
+      return fetchMock
+    }
+    const piecesField = () => screen.getByLabelText('Cantidad (piezas)') as HTMLInputElement
+    const pickPieceProduct = async () => {
+      fireEvent.change(await screen.findByLabelText('Producto'), { target: { value: '9' } })
+      await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('120.00'))
+    }
+
+    it('solo aparece para productos por pieza: requerido, numérico y antes de Kg; los de kg no lo muestran', async () => {
+      stubApi(routes)
+      renderNew()
+      fireEvent.change(await screen.findByLabelText('Producto'), { target: { value: '7' } })
+      expect(screen.queryByLabelText('Cantidad (piezas)')).toBeNull()
+      await pickPieceProduct()
+      const pieces = piecesField()
+      expect([pieces.required, pieces.inputMode]).toEqual([true, 'numeric'])
+      expect(pieces.compareDocumentPosition(screen.getByLabelText('Kg')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: '8' } }) // vuelve a un producto por kg
+      expect(screen.queryByLabelText('Cantidad (piezas)')).toBeNull()
+    })
+
+    it('manda `pieces` como número solo en las líneas por pieza; las de kg no llevan el campo', async () => {
+      const fetchMock = stubApi({ ...routes, 'POST /orders': [201, orderPiece] })
+      renderNew()
+      await fillLine() // línea 1: Bistec por kg
+      await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('175.00'))
+      fireEvent.click(screen.getByRole('button', { name: 'Otra línea' }))
+      fireEvent.change(screen.getAllByLabelText('Producto')[1], { target: { value: '9' } })
+      await waitFor(() => expect((screen.getAllByLabelText('Precio por kg')[1] as HTMLInputElement).value).toBe('120.00'))
+      fireEvent.change(piecesField(), { target: { value: '1' } })
+      fireEvent.change(screen.getAllByLabelText('Kg')[1], { target: { value: '20' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders').items).toEqual([
+        { productId: 7, kg: '2', unitPrice: '175.00' },
+        { productId: 9, kg: '20', unitPrice: '120.00', pieces: 1 },
+      ])
+    })
+
+    it('cambiar el producto de la línea limpia las piezas (no viajan a un producto por kg) y el borrador las guarda', async () => {
+      const fetchMock = stubApi({ ...routes, 'POST /orders': [201, orderA] })
+      renderNew()
+      await fillLine()
+      await pickPieceProduct()
+      fireEvent.change(piecesField(), { target: { value: '3' } })
+      expect(readDraft()?.items[0]?.pieces).toBe('3')
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: '7' } })
+      await waitFor(() => expect(readDraft()?.items[0]?.pieces).toBe(''))
+      fireEvent.change(screen.getByLabelText('Kg'), { target: { value: '2' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders').items[0]).not.toHaveProperty('pieces')
+    })
+
+    it('STOCK_INSUFICIENTE por unidad: dice "pz" para piezas y "kg" para kg, aun del mismo producto', async () => {
+      stubApi({
+        ...routes,
+        'POST /orders': [409, { code: 'STOCK_INSUFICIENTE', message: 'Stock insuficiente', details: [
+          { productId: 9, unit: 'kg', requested: '5.000', available: '0.000' },
+          { productId: 9, unit: 'pieza', requested: '3', available: '2' },
+        ] }],
+      })
+      renderNew()
+      await fillLine()
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      const alert = await screen.findByRole('alert')
+      expect(within(alert).getByText('Pezcuezo: se necesitan 3 pz y hay 2 pz')).toBeTruthy()
+      expect(within(alert).getByText('Pezcuezo: se necesitan 5.000 kg y hay 0.000 kg')).toBeTruthy()
+    })
+
+    it('editar una línea por pieza: carga las piezas y las conserva en el PUT', async () => {
+      const fetchMock = renderEdit()
+      await screen.findByLabelText('Concepto')
+      expect(piecesField().value).toBe('1') // solo la línea de Pezcuezo lo muestra
+      expect(screen.getAllByLabelText('Kg')).toHaveLength(2)
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders/4').items).toEqual([
+        { productId: 7, kg: '2.000', unitPrice: '180.00' },
+        { productId: 9, kg: '20.000', unitPrice: '120.00', pieces: 1 },
+      ])
+    })
+
+    it('línea heredada en kg de un producto que hoy es por pieza: piezas opcionales con pista, y el PUT no manda `pieces`', async () => {
+      const legacyOrder = { ...orderPiece, items: [{ ...orderPiece.items[1], pieces: null }] }
+      const fetchMock = renderEdit(legacyOrder)
+      await screen.findByLabelText('Concepto')
+      expect(piecesField().required).toBe(false)
+      const hint = screen.getByText('Línea anterior en kg: déjala vacía para conservarla')
+      expect(piecesField().getAttribute('aria-describedby')).toBe(hint.id)
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders/4').items).toEqual([{ productId: 9, kg: '20.000', unitPrice: '120.00' }])
+    })
+
+    it('al editar, una línea NUEVA de un producto por pieza sigue exigiendo piezas (no hay hint)', async () => {
+      renderEdit({ ...orderPiece, items: [orderPiece.items[0]] }) // la orden solo tenía Bistec
+      await screen.findByLabelText('Concepto')
+      fireEvent.click(screen.getByRole('button', { name: 'Otra línea' }))
+      fireEvent.change(screen.getAllByLabelText('Producto')[1], { target: { value: '9' } })
+      expect(piecesField().required).toBe(true)
+      expect(screen.queryByText(/déjala vacía/)).toBeNull()
+    })
+
+    it('con una línea heredada del MISMO producto, solo esa es opcional: la línea nueva que se agrega exige piezas', async () => {
+      const legacyOrder = { ...orderPiece, items: [{ ...orderPiece.items[1], pieces: null }] }
+      const fetchMock = renderEdit(legacyOrder)
+      await screen.findByLabelText('Concepto')
+      fireEvent.click(screen.getByRole('button', { name: 'Otra línea' }))
+      fireEvent.change(screen.getAllByLabelText('Producto')[1], { target: { value: '9' } })
+      await waitFor(() => expect(screen.getAllByLabelText('Cantidad (piezas)')).toHaveLength(2))
+      const [first, second] = screen.getAllByLabelText('Cantidad (piezas)') as HTMLInputElement[]
+      expect([first.required, second.required]).toEqual([false, true])
+      expect(screen.getAllByText('Línea anterior en kg: déjala vacía para conservarla')).toHaveLength(1)
+      fireEvent.change(second, { target: { value: '2' } })
+      fireEvent.change(screen.getAllByLabelText('Kg')[1], { target: { value: '30' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      // `legacy` es de la pantalla: no viaja a la API
+      expect(bodyOf(fetchMock, '/orders/4').items).toEqual([
+        { productId: 9, kg: '20.000', unitPrice: '120.00' },
+        { productId: 9, kg: '30', unitPrice: '120.00', pieces: 2 },
+      ])
+    })
+
+    it('cambiar el producto de la línea heredada la deja de tratar como heredada, aunque se vuelva a elegir el mismo', async () => {
+      renderEdit({ ...orderPiece, items: [{ ...orderPiece.items[1], pieces: null }] })
+      await screen.findByLabelText('Concepto')
+      expect(piecesField().required).toBe(false)
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: '8' } })
+      expect(screen.queryByLabelText('Cantidad (piezas)')).toBeNull()
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: '9' } })
+      expect(piecesField().required).toBe(true)
+      expect(screen.queryByText(/déjala vacía/)).toBeNull()
+    })
+
+    it('solo acepta de 1 a 100000 piezas (el tope del contrato) con un mensaje claro', async () => {
+      stubApi(routes)
+      renderNew()
+      await pickPieceProduct()
+      const pieces = piecesField()
+      expect(pieces.title).toBe('Un número entero de 1 a 100000')
+      const valid = (v: string) => {
+        fireEvent.change(pieces, { target: { value: v } })
+        return pieces.validity.valid
+      }
+      expect(['1', '12', '99999', '100000'].map(valid)).toEqual([true, true, true, true])
+      expect(['0', '100001', '999999', '1.5', '-1', '01'].map(valid)).toEqual([false, false, false, false, false, false])
+    })
+
+  })
+
+  describe('doble clic', () => {
+    it('en "Guardar de todos modos" manda una sola petición con confirmOverstock (no crea órdenes duplicadas)', async () => {
+      const fetchMock = stubApi({
+        ...baseRoutes,
+        'POST /orders': [409, { code: 'STOCK_INSUFICIENTE', message: 'Stock insuficiente', details: [{ productId: 7, unit: 'kg', requested: '30.000', available: '25.000' }] }],
+      })
+      const original = fetchMock.getMockImplementation()!
+      let posts = 0
+      let hangFrom = 1
+      fetchMock.mockImplementation((url, init) =>
+        url === '/api/orders' && init?.method === 'POST' && ++posts >= hangFrom ? new Promise<Response>(() => {}) : original(url, init),
+      )
+      renderNew()
+      await fillLine()
+      hangFrom = 2 // la 1.ª responde 409; las siguientes se quedan colgadas (guardando)
+      const save = screen.getByRole('button', { name: 'Guardar orden' })
+      fireEvent.click(save)
+      const again = await screen.findByRole('button', { name: 'Guardar de todos modos' })
+      fireEvent.click(again)
+      fireEvent.click(again) // segundo clic antes de que la pantalla pinte "guardando"
+      await new Promise((r) => setTimeout(r, 20))
+      expect(posts).toBe(2) // 409 + una sola con confirmOverstock
+    })
+
+    it('si se edita algo mientras guarda, se puede volver a guardar (el guardado descartado no deja el botón trabado)', async () => {
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /orders': [201, orderA] })
+      const original = fetchMock.getMockImplementation()!
+      let posts = 0
+      fetchMock.mockImplementation((url, init) =>
+        url === '/api/orders' && init?.method === 'POST' ? (++posts, new Promise<Response>(() => {})) : original(url, init),
+      )
+      renderNew()
+      await fillLine()
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      fireEvent.change(screen.getByLabelText('Concepto'), { target: { value: 'Fiesta 2' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      await waitFor(() => expect(posts).toBe(2))
+    })
+
+    it('un doble clic en "Guardar orden" manda una sola petición', async () => {
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /orders': [201, orderA] })
+      const original = fetchMock.getMockImplementation()!
+      let posts = 0
+      fetchMock.mockImplementation((url, init) =>
+        url === '/api/orders' && init?.method === 'POST' ? (++posts, new Promise<Response>(() => {})) : original(url, init),
+      )
+      renderNew()
+      await fillLine()
+      const save = screen.getByRole('button', { name: 'Guardar orden' })
+      fireEvent.click(save)
+      fireEvent.click(save)
+      await new Promise((r) => setTimeout(r, 20))
+      expect(posts).toBe(1)
+    })
   })
 
   it('editar: carga la orden y manda PUT', async () => {

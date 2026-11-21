@@ -1,18 +1,25 @@
 /** Borrador de la orden nueva (P6): sessionStorage, sobrevive a recargas y al viaje a "crear cliente". */
-export type DraftLine = { productId: string; kg: string; unitPrice: string }
+/**
+ * `pieces`: piezas como texto del campo ('' = sin piezas; solo los productos por pieza lo llenan).
+ * `legacy`: solo al editar una orden — la línea vino de la orden original sin piezas (línea en kg heredada). Las líneas
+ * nuevas no lo llevan; no viaja a la API ni se guarda en el borrador.
+ */
+export type DraftLine = { productId: string; kg: string; unitPrice: string; pieces: string; legacy?: boolean }
 export type Draft = { customerId: string; concept: string; items: DraftLine[] }
 
 const KEY = 'orderDraft'
 
-export const emptyLine: DraftLine = { productId: '', kg: '', unitPrice: '' }
+export const emptyLine: DraftLine = { productId: '', kg: '', unitPrice: '', pieces: '' }
 export const emptyDraft: Draft = { customerId: '', concept: '', items: [emptyLine] }
 
+// Un borrador guardado antes de existir `pieces` no pasa el guard: se descarta (se empieza vacío).
 const isLine = (v: unknown): v is DraftLine =>
   typeof v === 'object' &&
   v !== null &&
   'productId' in v && typeof v.productId === 'string' &&
   'kg' in v && typeof v.kg === 'string' &&
-  'unitPrice' in v && typeof v.unitPrice === 'string'
+  'unitPrice' in v && typeof v.unitPrice === 'string' &&
+  'pieces' in v && typeof v.pieces === 'string'
 
 const isDraft = (v: unknown): v is Draft =>
   typeof v === 'object' &&

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { statementA } from '../test/fixtures'
+import { statementA, statementPiece } from '../test/fixtures'
 import { buildStatementDoc, createStatementPdf } from './statementPdf'
 
 const text = (doc: unknown) => JSON.stringify(doc)
@@ -44,6 +44,18 @@ describe('buildStatementDoc', () => {
     expect(t).toContain('Saldo pendiente total: $12,345.60')
     expect(t.indexOf('Saldo pendiente total')).toBeGreaterThan(t.indexOf('Abonos del periodo'))
     expect(t.indexOf('Abonos del periodo')).toBeGreaterThan(t.indexOf('Total del periodo'))
+  })
+
+  it('tabla de líneas con columna "Cant.": "1 pz" en la línea por pieza y vacía en la de kg', () => {
+    const doc = buildStatementDoc(statementPiece, 'logo-url')
+    const tables = JSON.stringify(doc).match(/"body":\[\[.*?\]\]/)![0]
+    expect(tables).toContain('"text":"Cant."')
+    const body = (JSON.parse(`{${tables}}`) as { body: { text: string }[][] }).body
+    expect(body.map((row) => row.map((c) => c.text))).toEqual([
+      ['Producto', 'Cant.', 'Kg', 'Precio/kg', 'Importe'],
+      ['Bistec', '', '2.000', '$180.00', '$360.00'],
+      ['Pezcuezo', '1 pz', '20.000', '$120.00', '$2,400.00'],
+    ])
   })
 
   it('sin abonos dice que no hay y aun así muestra el saldo', () => {

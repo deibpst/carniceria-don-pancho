@@ -230,6 +230,12 @@ a.button {
   border: var(--border-width) solid var(--color-border);
   transition: border-color var(--duration-fast) var(--easing);
 }
+/* Casilla (p. ej. "Se cuenta por pieza"): tamaño nativo, no el ancho y alto de un campo de texto. */
+.input[type='checkbox'] {
+  width: auto;
+  height: auto;
+  justify-self: start;
+}
 .input:hover {
   border-color: var(--color-text-muted);
 }

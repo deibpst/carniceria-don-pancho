@@ -43,6 +43,28 @@ export const statementA: Statement = {
   balance: '260.00',
 }
 
+/** Producto por pieza: el precio sigue siendo por kg, el stock vive en piezas. No está en `baseRoutes`: cada test lo agrega. */
+export const productPiece: Product = { id: 9, name: 'Pezcuezo', category: 'RES_CARNE', price: '120.00', stockKg: '0.000', countsPieces: true, stockPieces: 4, ...stamp }
+
+/** Orden mixta: una línea en kg y una por pieza (1 pz · 20 kg × $120 = $2,400). */
+export const orderPiece: Order = {
+  id: 4,
+  customerId: 1,
+  customerName: 'Ana Pérez',
+  concept: 'Pezcuezo',
+  status: 'ACTIVA',
+  total: '2760.00',
+  items: [
+    { id: 12, productId: 7, productName: 'Bistec', kg: '2.000', unitPrice: '180.00', lineTotal: '360.00', pieces: null },
+    { id: 13, productId: 9, productName: 'Pezcuezo', kg: '20.000', unitPrice: '120.00', lineTotal: '2400.00', pieces: 1 },
+  ],
+  paid: '0.00',
+  pending: '2760.00',
+  payments: [],
+  ...stamp,
+}
+export const statementPiece: Statement = { ...statementA, orders: [orderPiece], total: '2760.00', payments: [], balance: '2760.00' }
+
 /** Respuestas base para renderizar cualquier pantalla con datos. */
 export const baseRoutes: Record<string, [number, unknown]> = {
   'GET /customers': [200, [customerListA]],

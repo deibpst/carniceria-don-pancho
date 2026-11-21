@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { mode, token } from '../auth/session'
 import { dayStartIso, todayYmd } from '../lib/dates'
-import { baseRoutes, orderA } from '../test/fixtures'
+import { baseRoutes, orderA, orderPiece } from '../test/fixtures'
 import { editControls, renderApp, stubApi } from '../test/utils'
 
 beforeEach(() => token.set('t'))
@@ -211,6 +211,25 @@ describe('OrderDetailPage: abonos', () => {
     expect(await screen.findByText('Anulado: Error de captura')).toBeTruthy()
     expect(screen.getByText('Abonado')).toBeTruthy()
     expect(screen.queryByLabelText('Monto')).toBeNull()
+    expect(editControls(container)).toEqual([])
+  })
+})
+
+describe('OrderDetailPage: productos por pieza', () => {
+  it('línea por pieza: "1 pz · 20.000 kg × $120.00" con su importe; la de kg queda como siempre', async () => {
+    mode.set('pc')
+    renderDetail({ ...baseRoutes, 'GET /orders/3': [200, orderPiece] })
+    expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
+    expect(screen.getByText('$2400.00')).toBeTruthy()
+    expect(screen.getByText('2.000 kg × $180.00')).toBeTruthy()
+    expect(screen.queryByText(/pz · 2\.000/)).toBeNull()
+  })
+
+  it('en Móvil se lee igual y sin controles de edición', async () => {
+    mode.set('movil')
+    stubApi({ ...baseRoutes, 'GET /orders/3': [200, orderPiece] })
+    const { container } = renderApp(<App />, '/ordenes/3')
+    expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
     expect(editControls(container)).toEqual([])
   })
 })
