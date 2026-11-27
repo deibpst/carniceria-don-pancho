@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useAddPayment, useVoidPayment } from '../api/orders'
 import Field from '../components/Field'
 import FormError from '../components/FormError'
-import { dayStartIso, todayYmd } from '../lib/dates'
+import PaymentForm from '../components/PaymentForm'
 import { money } from '../lib/labels'
 import { formatDay } from '../lib/statement'
 
@@ -14,12 +14,6 @@ import { formatDay } from '../lib/statement'
 export default function OrderPayments({ order, canEdit }: { order: Order; canEdit: boolean }) {
   const add = useAddPayment()
   const voidPayment = useVoidPayment()
-  // Hoy se calcula en cada render (pantalla abierta pasada la medianoche CDMX). `date: null` = el usuario no ha elegido
-  // fecha: se usa `today`, así el valor por defecto nunca pisa lo que ya escribió.
-  // oxlint-disable-next-line react/purity -- leer el reloj en cada render es lo que se quiere aquí
-  const today = todayYmd(new Date())
-  const [form, setForm] = useState<{ amount: string; date: string | null; note: string }>({ amount: '', date: null, note: '' })
-  const date = form.date ?? today
   const [voiding, setVoiding] = useState<{ id: number; reason: string } | null>(null)
   const editable = canEdit && order.status === 'ACTIVA'
 
@@ -76,29 +70,12 @@ export default function OrderPayments({ order, canEdit }: { order: Order; canEdi
       )}
       <FormError error={voidPayment.error} />
       {editable && Number(order.pending) > 0 && (
-        <form
-          className="toolbar"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const note = form.note.trim()
-            add.mutate(
-              { id: order.id, amount: form.amount.trim(), paidAt: dayStartIso(date), ...(note ? { note } : {}) },
-              { onSuccess: () => setForm({ amount: '', date: null, note: '' }) },
-            )
-          }}
-        >
-          <Field label="Monto" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-          <Field label="Fecha" type="date" max={today} value={date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
-          <label className="field">
-            Nota (opcional)
-            <input className="input" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-          </label>
-          <button className="button" disabled={add.isPending}>
-            Registrar abono
-          </button>
-        </form>
+        <PaymentForm
+          submit={(input, onSuccess) => add.mutate({ id: order.id, ...input }, { onSuccess })}
+          isPending={add.isPending}
+          error={add.error}
+        />
       )}
-      <FormError error={add.error} />
     </>
   )
 }

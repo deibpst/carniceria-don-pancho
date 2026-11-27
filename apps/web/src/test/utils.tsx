@@ -25,10 +25,13 @@ export const stubApi = (routes: Record<string, [number, unknown]>) => {
   return fetchMock
 }
 
-/** Botones de editar, borrar o guardar (estándares: en Móvil no deben existir, ni deshabilitados). */
+/**
+ * Botones de editar, borrar o guardar (estándares: en Móvil no deben existir, ni deshabilitados).
+ * "Descargar PDF" no está aquí: es lectura y sí se ve en Móvil (cliente, 2026-11-27).
+ */
 export const editControls = (root: HTMLElement) =>
   [...root.querySelectorAll('button, [role="button"], a')].filter((el) =>
-    /editar|borrar|eliminar|guardar|cancelar orden|ajustar|descartar|nuev[oa]|agregar|crear|otra línea|quitar|descargar|whatsapp|animales|llegada|registrar|anular/i.test(
+    /editar|borrar|eliminar|guardar|cancelar orden|ajustar|descartar|nuev[oa]|agregar|crear|otra línea|quitar|whatsapp|animales|llegada|registrar|anular/i.test(
       `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
     ),
   )

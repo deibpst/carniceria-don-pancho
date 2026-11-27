@@ -115,6 +115,8 @@ export const payment = z.object({
   id, orderId: id, amount: decimalString, paidAt: isoDate, note: z.string().nullable(), createdAt: isoDate,
   voidedAt: isoDate.nullable(), voidReason: z.string().nullable(),
 });
+/** Abono general del cliente: la API lo reparte entre sus órdenes pendientes, de la más antigua a la más nueva. */
+export const customerPaymentResult = z.object({ payments: z.array(payment) });
 
 export const order = z.object({
   id, customerId: id, customerName: z.string(), concept: z.string(), status: orderStatus,
@@ -143,6 +145,10 @@ export const statement = z.object({
   range: z.object({ from: isoDate, to: isoDate }), // from incluido, to excluido (inicio del día siguiente, CDMX→UTC)
   orders: z.array(order), // solo ACTIVA
   total: decimalString, // suma de las órdenes del periodo
+  /** Lo que el cliente debía al iniciar el periodo: órdenes y abonos anteriores a `range.from`. */
+  previousBalance: decimalString,
+  /** Abonos vigentes (no anulados) con `paidAt` en el periodo. */
+  paidInPeriod: decimalString,
   /** Abonos con `paidAt` en el periodo (cualquier orden, anulados incluidos). */
   payments: z.array(statementPayment),
   /** Saldo pendiente total del cliente: todas sus órdenes ACTIVA, no solo las del periodo. */

@@ -2,8 +2,9 @@ import { period as periodSchema, type Period } from '@don-pancho/contract'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useStatement } from '../api/statement'
+import { useAddCustomerPayment, useStatement } from '../api/statement'
 import LoadError from '../components/LoadError'
+import PaymentForm from '../components/PaymentForm'
 import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
@@ -13,12 +14,16 @@ import { formatDay, moneyGrouped, periodLabel, whatsappUrl } from '../lib/statem
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { useCanEdit } from '../mode'
 
-/** Lectura (también en Móvil): vista previa del estado de cuenta. Descargar PDF y WhatsApp solo en PC (P5). */
+/**
+ * Lectura (también en Móvil): vista previa y Descargar PDF (también en Móvil, pedido del cliente 2026-11-27).
+ * WhatsApp y registrar abono solo en PC (P5).
+ */
 export default function StatementPage() {
   const id = Number(useParams().id)
   const canEdit = useCanEdit()
   const [period, setPeriod] = useState<Period>('month')
   const statement = useStatement(id, period)
+  const addPayment = useAddCustomerPayment()
   const download = useMutation({ mutationFn: (s: NonNullable<typeof statement.data>) => downloadStatementPdf(s, period) })
   const whatsapp = statement.data && whatsappUrl(statement.data.customer.phone)
 
@@ -36,11 +41,13 @@ export default function StatementPage() {
             </option>
           ))}
         </SelectField>
+        {statement.data && (
+          <button className="button" disabled={download.isPending} onClick={() => download.mutate(statement.data)}>
+            {download.isPending ? 'Generando PDF…' : 'Descargar PDF'}
+          </button>
+        )}
         {canEdit && statement.data && (
           <>
-            <button className="button" disabled={download.isPending} onClick={() => download.mutate(statement.data)}>
-              {download.isPending ? 'Generando PDF…' : 'Descargar PDF'}
-            </button>
             {whatsapp ? (
               <a className="button button-ghost" href={whatsapp} target="_blank" rel="noopener noreferrer">
                 <WhatsAppIcon />
@@ -80,6 +87,10 @@ export default function StatementPage() {
                 {BUSINESS.address} · Tel. {BUSINESS.phone}
               </span>
             </div>
+          </li>
+          <li className="row">
+            <strong>Saldo anterior</strong>
+            <strong>{moneyGrouped(statement.data.previousBalance)}</strong>
           </li>
           {statement.data.orders.length === 0 && <li className="muted">Sin órdenes en este periodo.</li>}
           {statement.data.orders.flatMap((o) => [
@@ -135,10 +146,25 @@ export default function StatementPage() {
               </li>
             ))}
             <li className="row">
+              <span>Abonos vigentes del periodo</span>
+              <span>{moneyGrouped(statement.data.paidInPeriod)}</span>
+            </li>
+            <li className="row">
               <strong>Saldo pendiente total</strong>
               <strong>{moneyGrouped(statement.data.balance)}</strong>
             </li>
           </ul>
+          {canEdit && Number(statement.data.balance) > 0 && (
+            <>
+              <h2>Registrar abono</h2>
+              <PaymentForm
+                submit={(input, onSuccess) => addPayment.mutate({ customerId: id, ...input }, { onSuccess })}
+                isPending={addPayment.isPending}
+                error={addPayment.error}
+                hint="Se aplica a las órdenes más antiguas primero."
+              />
+            </>
+          )}
         </>
       )}
     </section>

@@ -99,10 +99,12 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       { text: 'Estado de cuenta', bold: true, fontSize: 16, margin: [0, 20, 0, 4] },
       { text: s.customer.name, bold: true },
       periodLabel(s.range),
+      { text: `Saldo anterior: ${moneyGrouped(s.previousBalance)}`, bold: true, margin: [0, 12, 0, 0] },
       ...(orders.length ? orders : [{ text: 'Sin órdenes en este periodo.', margin: [0, 12, 0, 0] } as Content]),
       { text: `Total del periodo: ${moneyGrouped(s.total)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
       { text: 'Abonos del periodo', bold: true, fontSize: 12, margin: [0, 16, 0, 4] },
       payments,
+      { text: `Abonos vigentes del periodo: ${moneyGrouped(s.paidInPeriod)}`, alignment: 'right', margin: [0, 8, 0, 0] },
       { text: `Saldo pendiente total: ${moneyGrouped(s.balance)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
     ],
   }
