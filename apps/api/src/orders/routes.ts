@@ -169,6 +169,13 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
     return toOrder(row);
   };
 
+  /** Fecha elegida de la orden: no puede ser futura (antes del inicio de mañana en CDMX, como los abonos). */
+  const orderDate = (date: string | undefined) => {
+    if (!date) return undefined;
+    if (new Date(date) >= startOfTomorrow(now())) throw new HttpError(400, "VALIDACION", "La fecha de la orden no puede ser futura");
+    return new Date(date);
+  };
+
   // Orden: más nueva primero (propuesta, P31). `from` incluido, `to` excluido (P15).
   r.get("/", async (req, res) => {
     const { customerId, status, from, to } = parse(orderListQuery, req.query);
@@ -190,12 +197,18 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
 
   r.post("/", async (req, res) => {
     const input = parse(orderInput, req.body);
+    const date = orderDate(input.date);
     const created = await prisma.$transaction(async (tx) => {
       await assertCustomer(tx, input.customerId);
       await assertLines(tx, input.items);
       await applyStock(tx, stockDelta([], input.items), input.confirmOverstock);
       const row = await tx.order.create({
-        data: { customerId: input.customerId, concept: input.concept, items: { create: lineData(input.items) } },
+        data: {
+          customerId: input.customerId,
+          concept: input.concept,
+          items: { create: lineData(input.items) },
+          ...(date && { createdAt: date }),
+        },
         select: { id: true },
       });
       await tx.stockMovement.createMany({ data: input.items.map((i) => lineMovement(row.id, "ORDEN", i, -1)) });
@@ -207,12 +220,13 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
   r.put("/:id", async (req, res) => {
     const id = parseId(req.params.id);
     const input = parse(orderInput, req.body);
+    const date = orderDate(input.date); // sin `date` la orden conserva su fecha
     res.json(
       await prisma.$transaction(async (tx) => {
         // Solo se valida el cliente si cambia: un cliente borrado después no debe impedir corregir sus órdenes.
         const current = await tx.order.findUnique({ where: { id }, select: { customerId: true } });
         if (current && current.customerId !== input.customerId) await assertCustomer(tx, input.customerId);
-        await lockActive(tx, id, { customerId: input.customerId, concept: input.concept });
+        await lockActive(tx, id, { customerId: input.customerId, concept: input.concept, ...(date && { createdAt: date }) });
         const old = await tx.orderItem.findMany({ where: { orderId: id }, select: { productId: true, kg: true, pieces: true } });
         await assertLines(tx, input.items, old);
         const delta = stockDelta(old, input.items);

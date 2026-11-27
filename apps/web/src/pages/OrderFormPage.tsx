@@ -8,6 +8,7 @@ import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import SelectField from '../components/SelectField'
 import { FormSkeleton } from '../components/Skeleton'
+import { dayStartIso, todayYmd } from '../lib/dates'
 import { categoryLabel } from '../lib/labels'
 import { clearDraft, emptyDraft, emptyLine, readDraft, writeDraft, type Draft, type DraftLine } from '../lib/orderDraft'
 
@@ -59,6 +60,9 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const update = useUpdateOrder()
   const mutation = orderId ? update : create
   const [form, setForm] = useState(initial)
+  // Hoy en cada render (pantalla abierta pasada la medianoche CDMX): tope de la fecha y valor por defecto.
+  // oxlint-disable-next-line react/purity -- leer el reloj en cada render es lo que se quiere aquí
+  const today = todayYmd(new Date())
   // Un segundo clic antes de que la pantalla pinte "guardando" crearía la orden dos veces: `disabled` llega tarde, esto no.
   const sending = useRef(false)
 
@@ -108,6 +112,8 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
         ...(l.pieces.trim() ? { pieces: Number(l.pieces) } : {}),
       })),
       ...(confirmOverstock ? { confirmOverstock: true } : {}),
+      // La fecha solo viaja si el usuario la eligió (nueva) o la cambió (edición): así una orden editada conserva su hora.
+      ...(form.date && (!orderId || form.date !== initial.date) ? { date: dayStartIso(form.date) } : {}),
     }
     const done = (o: Order) => {
       if (!orderId) clearDraft()
@@ -123,7 +129,7 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
   const customerOptions: { id: number; name: string }[] = [...(customers.data ?? [])]
   // Un cliente borrado después no impide corregir sus órdenes (P39): se conserva como opción.
   if (fallbackCustomer && !customerOptions.some((c) => c.id === fallbackCustomer.id)) customerOptions.push(fallbackCustomer)
-  const dirty = form.customerId !== '' || form.concept !== '' || form.items.some((l) => l.productId || l.kg || l.unitPrice || l.pieces)
+  const dirty = form.customerId !== '' || form.concept !== '' || form.date !== undefined || form.items.some((l) => l.productId || l.kg || l.unitPrice || l.pieces)
   return (
     <form
       className="form"
@@ -148,6 +154,17 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
       <label className="field">
         Concepto
         <input className="input" required value={form.concept} onChange={(e) => edit((f) => ({ ...f, concept: e.target.value }))} />
+      </label>
+      <label className="field">
+        Fecha
+        <input
+          className="input"
+          type="date"
+          required
+          max={today}
+          value={form.date ?? today}
+          onChange={(e) => edit((f) => ({ ...f, date: e.target.value }))}
+        />
       </label>
 
       {form.items.map((line, i) => (
@@ -259,6 +276,7 @@ export default function OrderFormPage() {
             initial={{
               customerId: String(order.data.customerId),
               concept: order.data.concept,
+              date: todayYmd(new Date(order.data.createdAt)),
               items: order.data.items.map((l) => ({ productId: String(l.productId), kg: l.kg, unitPrice: l.unitPrice, pieces: l.pieces === null ? '' : String(l.pieces), legacy: l.pieces === null })),
             }}
           />

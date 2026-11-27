@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mode } from '../auth/session'
+import { dayStartIso, todayYmd } from '../lib/dates'
 import { readDraft } from '../lib/orderDraft'
 import { baseRoutes, orderA, orderPiece, productA, productB, productPiece } from '../test/fixtures'
 import { renderApp, stubApi } from '../test/utils'
@@ -127,6 +128,75 @@ describe('OrderFormPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     expect(screen.queryByText('detalle')).toBeNull()
+  })
+
+  describe('fecha de la orden', () => {
+    const dateField = () => screen.getByLabelText('Fecha') as HTMLInputElement
+    const renderEditA = () => {
+      const fetchMock = stubApi({ ...baseRoutes, 'PUT /orders/3': [200, orderA] })
+      renderApp(
+        <Routes>
+          <Route path="/ordenes/:id/editar" element={<OrderFormPage />} />
+          <Route path="/ordenes/:id" element={<p>detalle</p>} />
+        </Routes>,
+        '/ordenes/3/editar',
+      )
+      return fetchMock
+    }
+
+    it('orden nueva: la fecha es hoy y no puede ser futura', async () => {
+      stubApi(baseRoutes)
+      renderNew()
+      await screen.findByLabelText('Concepto')
+      const today = todayYmd(new Date())
+      expect(dateField().type).toBe('date')
+      expect(dateField().required).toBe(true)
+      expect([dateField().value, dateField().max]).toEqual([today, today])
+    })
+
+    it('fecha elegida: manda el inicio de ese día CDMX y el borrador la conserva', async () => {
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /orders': [201, orderA] })
+      const first = renderNew()
+      await fillLine()
+      await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('175.00'))
+      fireEvent.change(dateField(), { target: { value: '2026-11-06' } })
+      expect(readDraft()?.date).toBe('2026-11-06')
+      first.unmount()
+      renderNew()
+      await screen.findByLabelText('Concepto')
+      expect(dateField().value).toBe('2026-11-06') // restaurada del borrador
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders').date).toBe(dayStartIso('2026-11-06'))
+    })
+
+    it('editar: aparece la fecha de la orden; sin cambiarla no se manda (conserva su hora)', async () => {
+      const fetchMock = renderEditA()
+      await screen.findByLabelText('Concepto')
+      expect(dateField().value).toBe('2026-11-10') // orderA: 10-nov-2026 12:00 CDMX
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders/3')).not.toHaveProperty('date')
+    })
+
+    it('editar: al cambiar la fecha se manda el inicio del nuevo día', async () => {
+      const fetchMock = renderEditA()
+      await screen.findByLabelText('Concepto')
+      fireEvent.change(dateField(), { target: { value: '2026-11-05' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect(await screen.findByText('detalle')).toBeTruthy()
+      expect(bodyOf(fetchMock, '/orders/3').date).toBe(dayStartIso('2026-11-05'))
+    })
+
+    it('fecha futura rechazada por el servidor: muestra el aviso y no navega', async () => {
+      const message = 'La fecha de la orden no puede ser futura'
+      stubApi({ ...baseRoutes, 'POST /orders': [400, { code: 'VALIDACION', message }] })
+      renderNew()
+      await fillLine()
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar orden' }))
+      expect((await screen.findByRole('alert')).textContent).toBe(message)
+      expect(screen.queryByText('detalle')).toBeNull()
+    })
   })
 
   describe('productos por pieza', () => {

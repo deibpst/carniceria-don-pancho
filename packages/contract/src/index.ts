@@ -99,6 +99,8 @@ export const orderInput = z.object({
   concept: z.string().trim().min(1),
   items: z.array(orderItemInput).min(1),
   confirmOverstock: z.boolean().optional(),
+  /** Fecha de la orden (inicio del día CDMX; no futura, la valida el servidor). Ausente: al crear, ahora; al editar, se conserva. */
+  date: isoDate.optional(),
 });
 /** Total de línea = kg × unitPrice truncado a 2 decimales (P8); calculado en servidor. */
 export const orderItem = orderItemInput.extend({

@@ -131,7 +131,8 @@ export function productsRouter(prisma: PrismaClient): Router {
       select: {
         orderItems: {
           where: { order: { status: "ACTIVA" } },
-          orderBy: [{ orderId: "desc" }, { id: "desc" }],
+          // Por fecha de la orden (se pueden capturar notas viejas); el id solo desempata.
+          orderBy: [{ order: { createdAt: "desc" } }, { orderId: "desc" }, { id: "desc" }],
           take: 1,
           select: { unitPrice: true, orderId: true, order: { select: { createdAt: true } } },
         },
