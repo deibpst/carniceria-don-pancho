@@ -12,7 +12,8 @@ presentan opciones.
   ven en el móvil. Sucursal con internet.
 - Lenguaje/ecosistema: JavaScript/TypeScript.
 - Un solo login. **ADMIN = ese único login** (dueño, en PC). Sin más roles.
-- Uso: **PC solo para editar, móvil solo para ver**. No es crítico que el
+- Uso: **PC solo para editar, móvil solo para ver** (y descargar el PDF del
+  estado de cuenta, sección 6). No es crítico que el
   móvil sea técnicamente a prueba de edición: se le explica al cliente cómo
   usarlo. (Mecanismo exacto: ver 3.4.)
 - Prioridades del stack: **persistencia de datos**, **buen rendimiento**,
@@ -328,3 +329,46 @@ secciones anteriores.
   (incluye órdenes de periodos anteriores y abonos anulados con su motivo);
   **saldo pendiente total** del cliente (todas sus órdenes activas).
 - El saldo pendiente también se ve en la lista de órdenes y en la de clientes.
+
+## 6. Cambios pedidos por el cliente (2026-11-27, mensajes de WhatsApp del dueño vía el usuario)
+
+El dueño está pasando las notas de su libreta a la app. Decidido por el usuario
+(2026-11-27). Reemplaza lo contrario de secciones anteriores. Sin migración de BD.
+
+### Fecha de la orden editable
+- Al crear y al editar una orden se elige el **día** (no futuro: antes del inicio
+  de mañana en CDMX, igual que los abonos). Sin elegir: al crear, el momento
+  actual; al editar, se conserva la fecha original.
+- Un día elegido se guarda a las 00:00 CDMX (las órdenes con fecha pasada se
+  muestran como "12:00 a.m."). Reutiliza `Order.createdAt`.
+- El "último precio" de un producto (sugerencia al crear una orden) pasa a ser el
+  de la orden con **fecha más reciente**, no el de id más alto: una nota vieja
+  capturada hoy no reemplaza el precio de una orden de hoy.
+
+### Abono desde el estado de cuenta (abono general)
+- El estado de cuenta (solo PC) permite registrar **un monto para el cliente**
+  (monto, fecha no futura, nota opcional). La API lo reparte entre las órdenes
+  ACTIVA con pendiente, de la **más antigua a la más nueva por fecha de la orden**
+  (empate por id), y lo guarda como un abono normal por orden.
+- Monto mayor al saldo pendiente total del cliente: 409 `ABONO_EXCEDE_PENDIENTE`
+  (no se guarda nada).
+- Corregir: se **anula cada parte desde su orden** (como cualquier abono). No hay
+  anulación en bloque.
+- Sigue existiendo el abono desde la orden (sección 5).
+
+### Saldo anterior en el estado de cuenta
+- Pantalla y PDF muestran el **saldo anterior** = lo que el cliente debía justo
+  antes de iniciar el periodo (órdenes ACTIVA y abonos vigentes anteriores al
+  inicio), y los **abonos vigentes del periodo** (sin anulados).
+- Saldo anterior + total del periodo − abonos vigentes del periodo = saldo
+  pendiente total (cuando no hay datos posteriores al periodo, que la app no
+  permite).
+- No es una deuda inicial capturada a mano: se calcula de las órdenes y abonos
+  capturados (las notas de la libreta se pasan como órdenes con su fecha).
+
+### Estado de cuenta en el celular
+- **Descargar PDF** también está en modo Móvil (es lectura). WhatsApp y el
+  formulario de abono siguen solo en PC. Esto precisa lo de "móvil solo
+  lectura" (sección 1 y 3.4).
+- **No verificado:** el comportamiento de la descarga (pdfmake) en Safari de
+  iPhone y en la PWA instalada; se prueba en el teléfono real.
