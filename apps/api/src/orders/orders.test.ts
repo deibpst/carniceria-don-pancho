@@ -182,6 +182,66 @@ describe("POST /orders", () => {
   });
 });
 
+describe("fecha de la orden (`date`)", () => {
+  const PAST = "2026-01-05T06:00:00.000Z"; // inicio de día CDMX, como lo manda la web (dayStartIso)
+  const FUTURE = "2099-01-01T06:00:00.000Z";
+
+  it("POST con fecha pasada guarda esa fecha como createdAt", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    const r = await post(body(c, [[p, "1", "100"]], { date: PAST }));
+    expect(r.status).toBe(201);
+    expect(asOrder(r).createdAt).toBe(PAST);
+    expect(asOrder(await get(asOrder(r).id)).createdAt).toBe(PAST);
+  });
+
+  it("POST sin fecha usa el momento actual", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    const before = Date.now();
+    const created = new Date(asOrder(await post(body(c, [[p, "1", "100"]]))).createdAt).getTime();
+    expect(created).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it("fecha futura (POST y PUT) → 400 VALIDACION y no guarda nada", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    const r = await post(body(c, [[p, "1", "100"]], { date: FUTURE }));
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe("VALIDACION");
+    expect(await api.prisma.order.count()).toBe(0);
+    const id = asOrder(await post(body(c, [[p, "1", "100"]]))).id;
+    const r2 = await put(id, body(c, [[p, "1", "100"]], { date: FUTURE }));
+    expect(r2.status).toBe(400);
+    expect(await stockOf(p)).toBe("99.000"); // solo la orden creada
+  });
+
+  it("fecha que no es ISO → 400", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    expect((await post(body(c, [[p, "1", "100"]], { date: "ayer" }))).status).toBe(400);
+  });
+
+  it("PUT con fecha la cambia; PUT sin fecha la conserva", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    const id = asOrder(await post(body(c, [[p, "1", "100"]], { date: PAST }))).id;
+    expect(asOrder(await put(id, body(c, [[p, "2", "100"]]))).createdAt).toBe(PAST);
+    const moved = "2026-02-10T06:00:00.000Z";
+    expect(asOrder(await put(id, body(c, [[p, "2", "100"]], { date: moved }))).createdAt).toBe(moved);
+  });
+
+  it("PUT de una orden cancelada con fecha → 409 y no cambia la fecha", async () => {
+    const c = await mkCustomer();
+    const p = await mkProduct("Lomo");
+    const id = asOrder(await post(body(c, [[p, "1", "100"]], { date: PAST }))).id;
+    await cancel(id);
+    const r = await put(id, body(c, [[p, "1", "100"]], { date: "2026-02-10T06:00:00.000Z" }));
+    expect(r.status).toBe(409);
+    expect(asOrder(await get(id)).createdAt).toBe(PAST);
+  });
+});
+
 describe("GET /orders/:id", () => {
   it("devuelve la orden con items; sigue legible si el cliente se borró", async () => {
     const c = await mkCustomer("Ana");

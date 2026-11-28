@@ -5,7 +5,8 @@
  * nuevas no lo llevan; no viaja a la API ni se guarda en el borrador.
  */
 export type DraftLine = { productId: string; kg: string; unitPrice: string; pieces: string; legacy?: boolean }
-export type Draft = { customerId: string; concept: string; items: DraftLine[] }
+/** `date`: día de la orden ("YYYY-MM-DD", CDMX). Ausente = hoy (orden nueva) o la fecha original (edición). */
+export type Draft = { customerId: string; concept: string; items: DraftLine[]; date?: string }
 
 const KEY = 'orderDraft'
 
@@ -26,7 +27,8 @@ const isDraft = (v: unknown): v is Draft =>
   v !== null &&
   'customerId' in v && typeof v.customerId === 'string' &&
   'concept' in v && typeof v.concept === 'string' &&
-  'items' in v && Array.isArray(v.items) && v.items.length > 0 && v.items.every(isLine)
+  'items' in v && Array.isArray(v.items) && v.items.length > 0 && v.items.every(isLine) &&
+  (!('date' in v) || typeof v.date === 'string') // opcional: un borrador anterior sin fecha sigue valiendo
 
 export function readDraft(): Draft | null {
   try {

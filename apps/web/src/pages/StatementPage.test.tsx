@@ -2,9 +2,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { mode, token } from '../auth/session'
+import { dayStartIso, todayYmd } from '../lib/dates'
 import { downloadStatementPdf } from '../lib/statementPdf'
-import { baseRoutes, statementA, statementPiece } from '../test/fixtures'
-import { renderApp, stubApi } from '../test/utils'
+import { baseRoutes, paymentA, statementA, statementPiece } from '../test/fixtures'
+import { editControls, renderApp, stubApi } from '../test/utils'
 
 vi.mock('../lib/statementPdf', () => ({ downloadStatementPdf: vi.fn() }))
 
@@ -97,13 +98,104 @@ describe('estado de cuenta', () => {
     expect(screen.getByText('2.000 kg × $180.00')).toBeTruthy()
   })
 
-  it('en Móvil se ve la vista previa y el selector, sin PDF ni WhatsApp', async () => {
+  it('en Móvil se ve la vista previa, el selector y Descargar PDF, sin WhatsApp ni formulario de abono', async () => {
+    mode.set('movil')
+    stubApi(baseRoutes)
+    const { container } = renderApp(<App />, route)
+    expect(await screen.findAllByText('Fiesta')).not.toHaveLength(0)
+    expect(screen.getByLabelText('Periodo')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeTruthy()
+    expect(screen.queryByText(/WhatsApp/)).toBeNull()
+    expect(screen.queryByLabelText('Monto')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Registrar abono' })).toBeNull()
+    expect(editControls(container)).toHaveLength(0)
+  })
+
+  it('en Móvil Descargar PDF genera el estado de cuenta', async () => {
     mode.set('movil')
     stubApi(baseRoutes)
     renderApp(<App />, route)
-    expect(await screen.findAllByText('Fiesta')).not.toHaveLength(0)
-    expect(screen.getByLabelText('Periodo')).toBeTruthy()
-    expect(screen.queryByText(/PDF|WhatsApp/)).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
+    await waitFor(() => expect(downloadStatementPdf).toHaveBeenCalledWith(statementA, 'month'))
+  })
+
+  it('muestra el saldo anterior, los abonos vigentes del periodo y al final el saldo total', async () => {
+    mode.set('pc')
+    stubApi({
+      ...baseRoutes,
+      'GET /customers/1/statement': [200, { ...statementA, previousBalance: '1500.00', paidInPeriod: '100.00', balance: '1760.00' }],
+    })
+    renderApp(<App />, route)
+    expect((await screen.findByText('Saldo anterior')).closest('li')!.textContent).toContain('$1,500.00')
+    expect(screen.getByText('Abonos vigentes del periodo').closest('li')!.textContent).toContain('$100.00')
+    // El saldo anterior va antes de las órdenes, el saldo total después de los abonos.
+    expect(screen.getByText('Saldo anterior').compareDocumentPosition(screen.getByText('Total del periodo'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(screen.getByText('Saldo pendiente total').compareDocumentPosition(screen.getByText('Abonos vigentes del periodo'))).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    )
+  })
+
+  describe('abono general', () => {
+    const post = (fetchMock: ReturnType<typeof stubApi>) =>
+      fetchMock.mock.calls.filter(([u, i]) => u === '/api/customers/1/payments' && (i as RequestInit | undefined)?.method === 'POST')
+
+    it('registra un abono para el cliente: manda monto, fecha (inicio del día CDMX) y nota, y limpia el formulario', async () => {
+      mode.set('pc')
+      const today = todayYmd(new Date())
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /customers/1/payments': [201, { payments: [paymentA] }] })
+      renderApp(<App />, route)
+      expect(await screen.findByText('Se aplica a las órdenes más antiguas primero.')).toBeTruthy()
+      const date = screen.getByLabelText('Fecha') as HTMLInputElement
+      expect(date.value).toBe(today)
+      expect(date.max).toBe(today)
+      fireEvent.change(screen.getByLabelText('Monto'), { target: { value: ' 150.50 ' } })
+      fireEvent.change(screen.getByLabelText('Nota (opcional)'), { target: { value: ' Efectivo ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar abono' }))
+      await waitFor(() => expect(post(fetchMock)).toHaveLength(1))
+      expect(JSON.parse(String((post(fetchMock)[0]![1] as RequestInit).body))).toEqual({
+        amount: '150.50',
+        paidAt: dayStartIso(today),
+        note: 'Efectivo',
+      })
+      await waitFor(() => expect((screen.getByLabelText('Monto') as HTMLInputElement).value).toBe(''))
+    })
+
+    it('tras registrar refresca el estado de cuenta', async () => {
+      mode.set('pc')
+      const fetchMock = stubApi({ ...baseRoutes, 'POST /customers/1/payments': [201, { payments: [paymentA] }] })
+      renderApp(<App />, route)
+      await screen.findByLabelText('Monto')
+      const statementCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).includes('/statement')).length
+      const before = statementCalls()
+      fireEvent.change(screen.getByLabelText('Monto'), { target: { value: '10' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar abono' }))
+      await waitFor(() => expect(statementCalls()).toBeGreaterThan(before))
+    })
+
+    it('abono mayor al saldo: muestra el aviso del servidor y conserva lo escrito', async () => {
+      mode.set('pc')
+      const message = 'El abono ($999.00) es mayor al saldo pendiente del cliente ($260.00)'
+      stubApi({
+        ...baseRoutes,
+        'POST /customers/1/payments': [409, { code: 'ABONO_EXCEDE_PENDIENTE', message, details: { pending: '260.00' } }],
+      })
+      renderApp(<App />, route)
+      await screen.findByLabelText('Monto')
+      fireEvent.change(screen.getByLabelText('Monto'), { target: { value: '999' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar abono' }))
+      expect((await screen.findByRole('alert')).textContent).toBe(message)
+      expect((screen.getByLabelText('Monto') as HTMLInputElement).value).toBe('999')
+    })
+
+    it('sin saldo pendiente no hay formulario', async () => {
+      mode.set('pc')
+      stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, balance: '0.00' }] })
+      renderApp(<App />, route)
+      await screen.findByText('Saldo pendiente total')
+      expect(screen.queryByLabelText('Monto')).toBeNull()
+    })
   })
 
   it('cliente inexistente: error de la API con reintento, sin botones de exportación', async () => {

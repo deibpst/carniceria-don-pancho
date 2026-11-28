@@ -442,6 +442,14 @@ describe("GET /products/:id/last-price", () => {
     expect(r.body).toMatchObject({ unitPrice: "125.50", orderId: o2.id, createdAt: o2.createdAt.toISOString() });
   });
 
+  it("la orden de fecha más reciente manda aunque tenga id menor (notas viejas capturadas después)", async () => {
+    const id = await make("Lomo");
+    const recent = await seedOrder([[id, "80"]]); // id menor, fecha de hoy
+    const old = await seedOrder([[id, "60"]]); // id mayor, capturada después pero con fecha vieja
+    await api.prisma.order.update({ where: { id: old.id }, data: { createdAt: new Date("2026-01-05T06:00:00Z") } });
+    expect(await lastPriceOf(id)).toMatchObject({ body: { unitPrice: "80.00", orderId: recent.id } });
+  });
+
   it("ignora órdenes CANCELADA", async () => {
     const id = await make("Lomo");
     const o1 = await seedOrder([[id, "100.00"]]);

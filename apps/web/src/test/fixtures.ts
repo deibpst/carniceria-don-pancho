@@ -39,6 +39,8 @@ export const statementA: Statement = {
   range: { from: '2026-11-01T06:00:00.000Z', to: '2026-12-01T06:00:00.000Z' },
   orders: [orderA],
   total: '360.00',
+  previousBalance: '0.00',
+  paidInPeriod: '100.00', // solo el abono vigente; el anulado no cuenta
   payments: [paymentA, paymentVoidedA].map((p) => ({ ...p, order: { concept: 'Fiesta', createdAt: stamp.createdAt, pending: '260.00' } })),
   balance: '260.00',
 }
@@ -63,7 +65,7 @@ export const orderPiece: Order = {
   payments: [],
   ...stamp,
 }
-export const statementPiece: Statement = { ...statementA, orders: [orderPiece], total: '2760.00', payments: [], balance: '2760.00' }
+export const statementPiece: Statement = { ...statementA, orders: [orderPiece], total: '2760.00', paidInPeriod: '0.00', payments: [], balance: '2760.00' }
 
 export const pezcuezo: Product = { id: 9, name: 'Pezcuezo de becerro', category: 'RES_CARNE', price: '120.00', stockKg: '0.000', countsPieces: true, stockPieces: 0, ...stamp }
 export const cuartoDelantero: Product = { id: 10, name: 'Cuarto delantero', category: 'RES_CARNE', price: '90.00', stockKg: '0.000', countsPieces: true, stockPieces: 0, ...stamp }

@@ -46,6 +46,15 @@ describe('buildStatementDoc', () => {
     expect(t.indexOf('Abonos del periodo')).toBeGreaterThan(t.indexOf('Total del periodo'))
   })
 
+  it('saldo anterior antes de las órdenes y abonos vigentes justo antes del saldo total', () => {
+    const t = text(buildStatementDoc({ ...statementA, previousBalance: '1500.00', paidInPeriod: '100.00', balance: '1760.00' }, 'logo-url'))
+    expect(t).toContain('Saldo anterior: $1,500.00')
+    expect(t).toContain('Abonos vigentes del periodo: $100.00')
+    expect(t.indexOf('Saldo anterior')).toBeLessThan(t.indexOf('Orden #3'))
+    expect(t.indexOf('Abonos vigentes del periodo')).toBeGreaterThan(t.indexOf('Abonos del periodo'))
+    expect(t.indexOf('Saldo pendiente total')).toBeGreaterThan(t.indexOf('Abonos vigentes del periodo'))
+  })
+
   it('tabla de líneas con columna "Cant.": "1 pz" en la línea por pieza y vacía en la de kg', () => {
     const doc = buildStatementDoc(statementPiece, 'logo-url')
     const tables = JSON.stringify(doc).match(/"body":\[\[.*?\]\]/)![0]
