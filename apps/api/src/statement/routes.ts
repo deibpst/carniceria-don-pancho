@@ -62,7 +62,8 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
 
   /**
    * Abono general: un monto para el cliente, repartido primero al saldo inicial y luego entre sus órdenes ACTIVA
-   * del perfil, de la más antigua a la más nueva (por fecha de la orden). Se guarda como un abono normal por orden, así que se anula parte por parte.
+   * del perfil, de la más antigua a la más nueva (por fecha de la orden). Se guarda como un abono normal por
+   * orden, así que se anula parte por parte.
    * Las filas de orden se bloquean antes de leer el pendiente: serializa contra editar, cancelar, abonar y anular.
    */
   r.post("/:id/payments", async (req, res) => {
@@ -118,7 +119,7 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
         const saved = current
           ? await tx.order.update({ where: { id: current.id }, data, include: orderInclude })
           : await tx.order.create({ data: { ...data, customerId: id, concept: "Saldo inicial", profile }, include: orderInclude });
-        const row = toOrder(await tx.order.findUniqueOrThrow({ where: { id: saved.id }, include: orderInclude }));
+        const row = toOrder(saved);
         if (new Prisma.Decimal(row.paid).gt(row.total)) {
           throw new HttpError(409, "TOTAL_MENOR_A_ABONADO", `El saldo inicial ($${row.total}) es menor a lo ya abonado ($${row.paid})`, { paid: row.paid });
         }
