@@ -8,7 +8,7 @@ services:
     region: oregon # decidido por el usuario; no se puede cambiar después
     autoDeployTrigger: commit # decidido por el usuario: cada push a la rama enlazada despliega (y migra la BD real)
     buildCommand: bun install --frozen-lockfile && bun run build
-    # El seed solo siembra los 12 productos si la tabla está vacía (probado dos veces seguidas: la segunda lo omite).
+    # El seed siembra los 12 productos principales y los 10 de menudeo, cada grupo solo si no tiene ninguno.
     preDeployCommand: bunx prisma migrate deploy && bunx prisma db seed
     startCommand: node_modules/.bin/tsx apps/api/src/index.ts
     healthCheckPath: /api/health
@@ -21,6 +21,8 @@ services:
         generateValue: true
       - key: SETUP_CODE
         sync: false # lo escribe el dueño del servicio en el dashboard; nunca en el repo
+      - key: SETUP_CODE_MENUDEO
+        sync: false # cuenta de menudeo. En un servicio ya creado Render la ignora: añadirla a mano (docs/deploy.md)
 
 databases:
   - name: don-pancho-db
