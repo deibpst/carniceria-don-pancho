@@ -1,5 +1,6 @@
 import { category } from '@don-pancho/contract'
 import { Link } from 'react-router'
+import { useMe } from '../api/auth'
 import { useProducts } from '../api/products'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
@@ -9,6 +10,7 @@ import { useCanEdit } from '../mode'
 export default function ProductsPage() {
   const canEdit = useCanEdit()
   const products = useProducts()
+  const principal = useMe().data?.profile === 'PRINCIPAL' // menudeo no usa animales ni llegadas
 
   return (
     <section className="content">
@@ -18,12 +20,16 @@ export default function ProductsPage() {
           <Link className="button" to="/productos/nuevo">
             Nuevo producto
           </Link>
-          <Link className="button button-ghost" to="/animales">
-            Animales
-          </Link>
-          <Link className="button button-ghost" to="/productos/llegada">
-            Registrar llegada
-          </Link>
+          {principal && (
+            <>
+              <Link className="button button-ghost" to="/animales">
+                Animales
+              </Link>
+              <Link className="button button-ghost" to="/productos/llegada">
+                Registrar llegada
+              </Link>
+            </>
+          )}
         </div>
       )}
       {products.isPending ? (

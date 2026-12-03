@@ -7,6 +7,8 @@ export const categoryLabel: Record<Category, string> = {
   POLLO: 'Pollo',
   EMBUTIDOS: 'Embutidos',
   CORTES_PREMIUM: 'Cortes premium',
+  MENUDEO_RES: 'Res',
+  MENUDEO_PUERCO: 'Puerco',
 }
 
 /** Decimal del servidor tal cual, con signo de pesos: la web no recalcula ni redondea dinero (P8). */

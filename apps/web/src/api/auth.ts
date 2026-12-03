@@ -1,4 +1,4 @@
-import { authStatus, authToken, type AccountUpdate, type LoginInput, type SetupInput } from '@don-pancho/contract'
+import { authStatus, authToken, me, type AccountUpdate, type LoginInput, type SetupInput } from '@don-pancho/contract'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { token } from '../auth/session'
 import { authed, request } from './client'
@@ -8,6 +8,9 @@ const statusKey = ['auth', 'status'] as const
 /** ¿Ya hay usuario creado? Decide entre primer uso y login. */
 export const useAuthStatus = () =>
   useQuery({ queryKey: statusKey, queryFn: () => request('/auth/status', authStatus) })
+
+/** Perfil de la sesión. No cambia mientras dure: se pide una vez (cerrar sesión limpia la caché). */
+export const useMe = () => useQuery({ queryKey: ['auth', 'me'], queryFn: () => authed('/auth/me', me), staleTime: Infinity })
 
 export function useSetup() {
   const qc = useQueryClient()

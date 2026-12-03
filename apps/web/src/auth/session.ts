@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { queryClient } from '../api/queryClient'
+import { clearDraft } from '../lib/orderDraft'
 
 /** Valor persistido en un Storage, con copia en memoria por si el navegador bloquea el storage. */
 function persisted(storage: () => Storage, key: string) {
@@ -38,5 +39,6 @@ export const useToken = () => useSyncExternalStore(token.subscribe, token.get)
 export function logout() {
   token.set(null)
   mode.set(null)
+  clearDraft() // el borrador no pasa de un perfil a otro en la misma pestaña
   queryClient.clear()
 }

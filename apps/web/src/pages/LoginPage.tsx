@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useAuthStatus, useLogin, useSetup } from '../api/auth'
 import { errorMessage } from '../api/client'
 import Field from '../components/Field'
@@ -31,7 +31,7 @@ function LoginForm() {
   )
 }
 
-function SetupForm() {
+function SetupForm({ first }: { first: boolean }) {
   const setup = useSetup()
   return (
     <form
@@ -41,7 +41,7 @@ function SetupForm() {
         setup.mutate({ setupCode: v('setupCode'), user: v('user'), password: v('password') })
       }}
     >
-      <p className="muted">Primer uso: crea tu usuario con el código de activación.</p>
+      <p className="muted">{first ? 'Primer uso: crea' : 'Crea'} tu usuario con el código de activación.</p>
       <Field label="Código de activación" name="setupCode" autoComplete="off" />
       <Field label="Usuario" name="user" autoComplete="username" />
       <Field label="Contraseña" name="password" type="password" autoComplete="new-password" minLength={4} />
@@ -68,6 +68,8 @@ const LoginSkeleton = () => (
 
 export default function LoginPage() {
   const status = useAuthStatus()
+  // Con una cuenta ya creada puede faltar la del otro perfil: se llega a su alta con un botón.
+  const [activating, setActivating] = useState(false)
   return (
     <Layout>
       <section className="card">
@@ -83,10 +85,17 @@ export default function LoginPage() {
               Reintentar
             </button>
           </div>
-        ) : status.data.configured ? (
-          <LoginForm />
+        ) : !status.data.configured ? (
+          <SetupForm first />
         ) : (
-          <SetupForm />
+          <>
+            {activating && status.data.canSetup ? <SetupForm first={false} /> : <LoginForm />}
+            {status.data.canSetup && (
+              <button className="button button-ghost" onClick={() => setActivating(!activating)}>
+                {activating ? 'Ya tengo cuenta' : 'Tengo un código de activación'}
+              </button>
+            )}
+          </>
         )}
       </section>
     </Layout>

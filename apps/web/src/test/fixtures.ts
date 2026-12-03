@@ -29,19 +29,22 @@ export const orderA: Order = {
   paid: '100.00',
   pending: '260.00',
   payments: [paymentA, paymentVoidedA],
+  notes: [],
   ...stamp,
 }
-export const { items: _items, payments: _payments, ...orderSummaryA } = orderA
+export const { items: _items, payments: _payments, notes: _notes, ...orderSummaryA } = orderA
 export const summaryA: OrderSummary = orderSummaryA
 
 export const statementA: Statement = {
   customer: customerA,
+  profile: 'PRINCIPAL',
+  openingBalance: null,
   range: { from: '2026-11-01T06:00:00.000Z', to: '2026-12-01T06:00:00.000Z' },
   orders: [orderA],
   total: '360.00',
   previousBalance: '0.00',
   paidInPeriod: '100.00', // solo el abono vigente; el anulado no cuenta
-  payments: [paymentA, paymentVoidedA].map((p) => ({ ...p, order: { concept: 'Fiesta', createdAt: stamp.createdAt, pending: '260.00' } })),
+  payments: [paymentA, paymentVoidedA].map((p) => ({ ...p, order: { concept: 'Fiesta', createdAt: stamp.createdAt, pending: '260.00', openingBalance: false } })),
   balance: '260.00',
 }
 
@@ -63,6 +66,7 @@ export const orderPiece: Order = {
   paid: '0.00',
   pending: '2760.00',
   payments: [],
+  notes: [],
   ...stamp,
 }
 export const statementPiece: Statement = { ...statementA, orders: [orderPiece], total: '2760.00', paidInPeriod: '0.00', payments: [], balance: '2760.00' }
@@ -81,6 +85,7 @@ export const becerro: Animal = {
 
 /** Respuestas base para renderizar cualquier pantalla con datos. */
 export const baseRoutes: Record<string, [number, unknown]> = {
+  'GET /auth/me': [200, { profile: 'PRINCIPAL' }],
   'GET /customers': [200, [customerListA]],
   'GET /products': [200, [productA, productB]],
   'GET /products/7/last-price': [200, { unitPrice: '175.00', orderId: 2, createdAt: stamp.createdAt }],
