@@ -5,8 +5,12 @@ import {
   productUpdate,
   stockAdjustInput,
   type Product,
+  profileCategories,
+  type Category,
+  type Profile,
 } from "@don-pancho/contract";
 import { Prisma, type Product as Row, type PrismaClient } from "../generated/prisma/client.js";
+import { profileOf } from "../auth/middleware.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
 import { lockProducts } from "../orders/stock.js";
 
@@ -26,6 +30,21 @@ export const toProduct = (p: Row): Product => ({
 });
 
 const INT4_MAX = 2_147_483_647;
+
+const ownedBy = (profile: Profile) => ({ category: { in: profileCategories[profile] } });
+
+/** Un producto del otro perfil no existe para este. Su categoría no cruza de perfil, así que basta revisarlo antes de escribir. */
+async function assertOwn(prisma: PrismaClient, id: number, profile: Profile) {
+  if (!(await prisma.product.findFirst({ where: { id, ...ownedBy(profile) }, select: { id: true } }))) {
+    throw new HttpError(404, "NO_ENCONTRADO", "No encontrado");
+  }
+}
+
+/** Lo que cada perfil puede guardar: solo sus categorías; en menudeo todo se vende por kg. */
+function assertAllowed(profile: Profile, data: { category?: Category | undefined; countsPieces?: boolean | undefined }) {
+  if (data.category && !profileCategories[profile].includes(data.category)) throw new HttpError(400, "VALIDACION", "Esa categoría no es de tu perfil");
+  if (profile === "MENUDEO" && data.countsPieces) throw new HttpError(400, "VALIDACION", "En menudeo todo se vende por kg");
+}
 
 /**
  * Cambiar el modo (por kg ↔ por pieza) exige stock 0 en la unidad ACTUAL (nunca se reinicia nada en silencio);
@@ -60,14 +79,16 @@ export function productsRouter(prisma: PrismaClient): Router {
   r.get("/", async (req, res) => {
     const { category } = parse(productListQuery, req.query);
     const rows = await prisma.product.findMany({
-      where: category ? { category } : {},
+      where: { AND: [ownedBy(profileOf(res)), category ? { category } : {}] },
       orderBy: [{ category: "asc" }, { name: "asc" }],
     });
     res.json(rows.map(toProduct));
   });
 
   r.post("/", async (req, res) => {
-    const row = await prisma.product.create({ data: parse(productCreate, req.body) });
+    const data = parse(productCreate, req.body);
+    assertAllowed(profileOf(res), data);
+    const row = await prisma.product.create({ data });
     res.status(201).json(toProduct(row));
   });
 
@@ -75,6 +96,8 @@ export function productsRouter(prisma: PrismaClient): Router {
   r.patch("/:id", async (req, res) => {
     const id = parseId(req.params.id);
     const data = parse(productUpdate, req.body);
+    await assertOwn(prisma, id, profileOf(res));
+    assertAllowed(profileOf(res), data);
     res.json(
       toProduct(
         await orNotFound(
@@ -93,6 +116,7 @@ export function productsRouter(prisma: PrismaClient): Router {
     const { deltaKg, deltaPieces, note } = parse(stockAdjustInput, req.body);
     // stockPieces y deltaPieces son Int32 en la BD: un valor fuera de rango sería un 500.
     if (deltaPieces !== undefined && Math.abs(deltaPieces) > INT4_MAX) throw new HttpError(400, "VALIDACION", "El cambio en piezas es demasiado grande");
+    await assertOwn(prisma, id, profileOf(res));
     res.json(
       toProduct(
         await prisma.$transaction(async (tx) => {
@@ -127,7 +151,7 @@ export function productsRouter(prisma: PrismaClient): Router {
   // Último precio en cualquier orden ACTIVA (P12). Una consulta: existencia del producto + línea más reciente.
   r.get("/:id/last-price", async (req, res) => {
     const row = await prisma.product.findFirst({
-      where: { id: parseId(req.params.id) },
+      where: { id: parseId(req.params.id), ...ownedBy(profileOf(res)) },
       select: {
         orderItems: {
           where: { order: { status: "ACTIVA" } },

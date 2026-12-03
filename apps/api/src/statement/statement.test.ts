@@ -162,7 +162,7 @@ describe("abonos en el estado de cuenta", () => {
     expect(s.payments[1]).toMatchObject({ voidedAt: null, paidAt: "2026-11-17T12:00:00.000Z" });
     // old: 100 − 30 = 70; cur: 200 − (50 + 10 + 5) = 135; la cancelada no debe nada.
     expect(s.payments.map((x) => x.order.pending)).toEqual(["135.00", "70.00", "135.00", "0.00"]);
-    expect(s.payments[1]?.order).toEqual({ concept: "Pedido", createdAt: "2026-10-01T12:00:00.000Z", pending: "70.00" });
+    expect(s.payments[1]?.order).toEqual({ concept: "Pedido", createdAt: "2026-10-01T12:00:00.000Z", pending: "70.00", openingBalance: false });
     // Las órdenes del periodo no cambian: solo `cur`, con su abonado, pendiente y abonos.
     expect(s.orders.map((o) => o.id)).toEqual([cur]);
     expect(s.orders[0]).toMatchObject({ total: "200.00", paid: "65.00", pending: "135.00" });

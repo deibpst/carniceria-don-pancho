@@ -10,3 +10,7 @@ export const lineTotal = (kg: Dec, unitPrice: Dec): Prisma.Decimal =>
 /** Total de orden (P8): suma de líneas ya truncadas. */
 export const orderTotal = (lines: Prisma.Decimal[]): Prisma.Decimal =>
   lines.reduce((sum, l) => sum.add(l), new Prisma.Decimal(0));
+
+/** Total de una fila de orden: el monto del saldo inicial si lo es; si no, la suma de sus líneas. */
+export const totalOf = (o: { openingAmount: Prisma.Decimal | null; items: { kg: Dec; unitPrice: Dec }[] }): Prisma.Decimal =>
+  o.openingAmount ?? orderTotal(o.items.map((i) => lineTotal(i.kg, i.unitPrice)));

@@ -14,6 +14,14 @@ enum Category {
   POLLO
   EMBUTIDOS
   CORTES_PREMIUM
+  MENUDEO_RES
+  MENUDEO_PUERCO
+}
+
+// Perfil del usuario y de sus órdenes. El de un producto sale de su categoría.
+enum Profile {
+  PRINCIPAL
+  MENUDEO
 }
 
 enum OrderStatus {
@@ -29,13 +37,14 @@ enum StockReason {
   LLEGADA_ANIMAL
 }
 
-// Único usuario (dueño). id fijo en 1: la PK impide un segundo usuario aunque dos
-// setups lleguen a la vez. tokenVersion invalida JWT al cambiar credenciales.
+// Un usuario por perfil. id fijo (PRINCIPAL 1, MENUDEO 2): la PK impide un duplicado aunque
+// dos setups lleguen a la vez. tokenVersion invalida JWT al cambiar credenciales.
 model User {
   id           Int      @id @default(1)
   username     String   @unique
   passwordHash String // scrypt: "<salt hex>:<hash hex>"
   tokenVersion Int      @default(0)
+  profile      Profile  @unique @default(PRINCIPAL)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -78,12 +87,17 @@ model Order {
   customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   concept    String
   status     OrderStatus @default(ACTIVA)
+  profile    Profile     @default(PRINCIPAL)
+  // Con valor, la fila ES el saldo inicial del cliente (uno, compartido entre perfiles): sin líneas ni stock,
+  // createdAt = su fecha. Así reutiliza abonos, anulación y reparto.
+  openingAmount Decimal? @db.Decimal(10, 2)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
 
   items          OrderItem[]
   stockMovements StockMovement[]
   payments       Payment[]
+  notes          OrderNote[]
 
   // estado de cuenta: órdenes ACTIVA de un cliente en un rango de fechas
   @@index([customerId, status, createdAt])
@@ -102,6 +116,17 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId, orderId]) // buscar último precio usado del producto
+}
+
+// Nota de una orden: solo se agrega, nunca se edita ni se borra.
+model OrderNote {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
 }
 
 // Bitácora: delta con signo (negativo = sale stock).
