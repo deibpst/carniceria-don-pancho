@@ -30,6 +30,7 @@ Reglas decididas por el usuario (2026-11-15). Lo no definido está marcado
   deshabilitados). Una sola fuente decide si se puede editar.
 - Test: renderizar las pantallas en modo Móvil y comprobar que no hay
   controles de edición.
+- Única excepción (cliente, 2026-12-02): **agregar notas** a una orden.
 
 ## Estilos
 
