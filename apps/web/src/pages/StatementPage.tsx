@@ -9,10 +9,12 @@ import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
 import { BUSINESS } from '../lib/business'
+import { formatDateTime } from '../lib/dates'
 import { periodLabelText, qtyLabel } from '../lib/labels'
-import { formatDay, moneyGrouped, periodLabel, whatsappUrl } from '../lib/statement'
+import { formatDay, moneyGrouped, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { useCanEdit } from '../mode'
+import OpeningBalanceSection from './OpeningBalanceSection'
 
 /**
  * Lectura (también en Móvil): vista previa y Descargar PDF (también en Móvil, pedido del cliente 2026-11-27).
@@ -119,6 +121,14 @@ export default function StatementPage() {
                 Abonado {moneyGrouped(o.paid)} · Pendiente {moneyGrouped(o.pending)}
               </span>
             </li>,
+            ...o.notes.map((n) => (
+              <li key={`${o.id}-nota-${n.id}`} className="row">
+                <div className="row-main">
+                  <span className="note">Nota: {n.text}</span>
+                  <span className="muted">{formatDateTime(n.createdAt)}</span>
+                </div>
+              </li>
+            )),
           ])}
           <li className="row">
             <strong>Total del periodo</strong>
@@ -135,13 +145,15 @@ export default function StatementPage() {
               <li key={p.id} className="row">
                 <div className="row-main">
                   <span>
-                    {formatDay(p.paidAt)} · Abono a orden #{p.orderId} ({p.order.concept}, {formatDay(p.order.createdAt)})
+                    {formatDay(p.paidAt)} · {paymentTarget(p)}
                   </span>
                   {p.voidedAt && <span className="muted">Anulado: {p.voidReason}</span>}
                 </div>
                 <div className="row-main">
                   <strong>{p.voidedAt ? <s>{moneyGrouped(p.amount)}</s> : moneyGrouped(p.amount)}</strong>
-                  <span className="muted">Pendiente de la orden {moneyGrouped(p.order.pending)}</span>
+                  <span className="muted">
+                    {p.order.openingBalance ? 'Pendiente del saldo inicial' : 'Pendiente de la orden'} {moneyGrouped(p.order.pending)}
+                  </span>
                 </div>
               </li>
             ))}
@@ -161,10 +173,15 @@ export default function StatementPage() {
                 submit={(input, onSuccess) => addPayment.mutate({ customerId: id, ...input }, { onSuccess })}
                 isPending={addPayment.isPending}
                 error={addPayment.error}
-                hint="Se aplica a las órdenes más antiguas primero."
+                hint={
+                  Number(statement.data.openingBalance?.pending) > 0
+                    ? 'Se aplica primero al saldo inicial y luego a las órdenes más antiguas.'
+                    : 'Se aplica a las órdenes más antiguas primero.'
+                }
               />
             </>
           )}
+          <OpeningBalanceSection customerId={id} opening={statement.data.openingBalance} canEdit={canEdit} />
         </>
       )}
     </section>

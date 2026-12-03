@@ -1,5 +1,6 @@
-import { category, type Category, type Product } from '@don-pancho/contract'
+import { profileCategories, type Category, type Product, type Profile } from '@don-pancho/contract'
 import { useNavigate, useParams } from 'react-router'
+import { useMe } from '../api/auth'
 import { useCreateProduct, useProducts, useUpdateProduct } from '../api/products'
 import Field from '../components/Field'
 import FormError from '../components/FormError'
@@ -8,7 +9,7 @@ import SelectField from '../components/SelectField'
 import { FormSkeleton } from '../components/Skeleton'
 import { categoryLabel } from '../lib/labels'
 
-function ProductForm({ initial }: { initial?: Product }) {
+function ProductForm({ profile, initial }: { profile: Profile; initial?: Product }) {
   const navigate = useNavigate()
   const create = useCreateProduct()
   const update = useUpdateProduct()
@@ -34,14 +35,16 @@ function ProductForm({ initial }: { initial?: Product }) {
       <Field label="Nombre" name="name" defaultValue={initial?.name} autoComplete="off" />
       <SelectField label="Categoría" name="category" required defaultValue={initial?.category ?? ''}>
         <option value="">Elige una categoría</option>
-        {category.options.map((c) => (
+        {profileCategories[profile].map((c) => (
           <option key={c} value={c}>
             {categoryLabel[c]}
           </option>
         ))}
       </SelectField>
       <Field label="Precio por kg" name="price" defaultValue={initial?.price} inputMode="decimal" autoComplete="off" />
-      <Field label="Se cuenta por pieza" name="countsPieces" type="checkbox" required={false} defaultChecked={initial?.countsPieces ?? false} />
+      {profile === 'PRINCIPAL' && (
+        <Field label="Se cuenta por pieza" name="countsPieces" type="checkbox" required={false} defaultChecked={initial?.countsPieces ?? false} />
+      )}
       <FormError error={create.error ?? update.error} />
       <button className="button" disabled={pending}>
         {pending ? 'Guardando…' : 'Guardar producto'}
@@ -56,18 +59,20 @@ export default function ProductFormPage() {
   const editing = id !== undefined
   const products = useProducts()
   const product = products.data?.find((p) => p.id === Number(id))
+  const me = useMe()
+  const failed = me.isError ? me : editing && products.isError ? products : null
 
   return (
     <section className="card">
       <h1>{editing ? 'Editar producto' : 'Nuevo producto'}</h1>
-      {!editing ? (
-        <ProductForm />
-      ) : products.isPending ? (
+      {failed ? (
+        <LoadError error={failed.error} retry={() => void failed.refetch()} />
+      ) : !me.data || (editing && products.isPending) ? (
         <FormSkeleton fields={3} />
-      ) : products.isError ? (
-        <LoadError error={products.error} retry={() => void products.refetch()} />
+      ) : !editing ? (
+        <ProductForm profile={me.data.profile} />
       ) : product ? (
-        <ProductForm initial={product} />
+        <ProductForm profile={me.data.profile} initial={product} />
       ) : (
         <p className="muted">Producto no encontrado.</p>
       )}

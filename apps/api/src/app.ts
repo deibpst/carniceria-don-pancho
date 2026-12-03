@@ -13,6 +13,8 @@ export interface AppDeps {
   prisma: PrismaClient;
   jwtSecret: string;
   setupCode: string | undefined;
+  /** Código de activación de la cuenta de menudeo. */
+  setupCodeMenudeo?: string | undefined;
   /** Reloj; solo se inyecta en tests (estado de cuenta, abonos). */
   now?: () => Date;
 }

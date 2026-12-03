@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { animalInput, arrivalInput, type Animal } from "@don-pancho/contract";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import { profileOf } from "../auth/middleware.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
 import { lockProducts } from "../orders/stock.js";
 import { toProduct } from "../products/routes.js";
@@ -51,6 +52,12 @@ async function orDuplicateName<T>(op: Promise<T>): Promise<T> {
 
 export function animalsRouter(prisma: PrismaClient): Router {
   const r = Router();
+
+  // Menudeo vende todo por kg: los animales no existen para ese perfil.
+  r.use((_req, res, next) => {
+    if (profileOf(res) === "MENUDEO") throw new HttpError(404, "NO_ENCONTRADO", "No encontrado");
+    next();
+  });
 
   r.get("/", async (_req, res) => {
     res.json((await prisma.animal.findMany({ orderBy: { name: "asc" }, include })).map(toAnimal));

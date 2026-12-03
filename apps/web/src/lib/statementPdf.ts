@@ -5,7 +5,8 @@ import boldUrl from '../assets/fonts/GeistMono-Bold.ttf?url'
 import regularUrl from '../assets/fonts/GeistMono-Regular.ttf?url'
 import logoUrl from '../assets/logo-pdf.png?url'
 import { BUSINESS } from './business'
-import { formatDay, moneyGrouped, periodLabel, statementFileName } from './statement'
+import { formatDateTime } from './dates'
+import { formatDay, moneyGrouped, paymentTarget, periodLabel, statementFileName } from './statement'
 
 const FONT = 'GeistMono'
 const HEADER_FILL = '#eeeeee'
@@ -45,6 +46,7 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       },
       { text: `Total de la orden: ${moneyGrouped(o.total)}`, alignment: 'right', margin: [0, 4, 0, 0] },
       { text: `Abonado: ${moneyGrouped(o.paid)} · Pendiente: ${moneyGrouped(o.pending)}`, alignment: 'right' },
+      ...o.notes.map((n): Content => ({ text: `Nota (${formatDateTime(n.createdAt)}): ${n.text}`, margin: [0, 4, 0, 0] })),
     ],
   }))
 
@@ -59,14 +61,11 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
               cell('Fecha', { bold: true, fillColor: HEADER_FILL }),
               cell('Abono', { bold: true, fillColor: HEADER_FILL }),
               cell('Monto', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
-              cell('Pendiente de la orden', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
+              cell('Pendiente', { bold: true, alignment: 'right', fillColor: HEADER_FILL }),
             ],
             ...s.payments.map((p) => [
               cell(formatDay(p.paidAt)),
-              cell(
-                `Abono a orden #${p.orderId} (${p.order.concept}, ${formatDay(p.order.createdAt)})` +
-                  (p.voidedAt ? `\nAnulado: ${p.voidReason}` : ''),
-              ),
+              cell(paymentTarget(p) + (p.voidedAt ? `\nAnulado: ${p.voidReason}` : '')),
               cell(moneyGrouped(p.amount), { alignment: 'right', ...(p.voidedAt ? { decoration: 'lineThrough' as const } : {}) }),
               cell(moneyGrouped(p.order.pending), { alignment: 'right' }),
             ]),
@@ -96,7 +95,7 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
           },
         ],
       },
-      { text: 'Estado de cuenta', bold: true, fontSize: 16, margin: [0, 20, 0, 4] },
+      { text: s.profile === 'MENUDEO' ? 'Estado de cuenta · Menudeo' : 'Estado de cuenta', bold: true, fontSize: 16, margin: [0, 20, 0, 4] },
       { text: s.customer.name, bold: true },
       periodLabel(s.range),
       { text: `Saldo anterior: ${moneyGrouped(s.previousBalance)}`, bold: true, margin: [0, 12, 0, 0] },

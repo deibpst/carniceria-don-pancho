@@ -13,8 +13,16 @@ const forge = (header: unknown, payload: unknown, secret = SECRET) => {
 const HDR = { alg: "HS256", typ: "JWT" };
 
 describe("token HS256", () => {
-  it("ida y vuelta: devuelve la versión", () => {
-    expect(verifyToken(signToken(3, SECRET), SECRET)).toEqual({ version: 3 });
+  it("ida y vuelta: devuelve la versión y el usuario", () => {
+    expect(verifyToken(signToken(3, SECRET, 2), SECRET)).toEqual({ version: 3, userId: 2 });
+  });
+
+  it("un token anterior sin usuario vale como el usuario 1 (el dueño no pierde su sesión)", () => {
+    expect(verifyToken(forge(HDR, { v: 3 }), SECRET)).toEqual({ version: 3, userId: 1 });
+  });
+
+  it.each([{ v: 1, u: "2" }, { v: 1, u: 0 }, { v: 1, u: 1.5 }])("rechaza usuario inválido %j", (p) => {
+    expect(verifyToken(forge(HDR, p), SECRET)).toBeNull();
   });
 
   it("es un JWT HS256 estándar de 3 partes", () => {

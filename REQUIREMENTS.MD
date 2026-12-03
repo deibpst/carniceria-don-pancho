@@ -372,3 +372,35 @@ El dueño está pasando las notas de su libreta a la app. Decidido por el usuari
   lectura" (sección 1 y 3.4).
 - **No verificado:** el comportamiento de la descarga (pdfmake) en Safari de
   iPhone y en la PWA instalada; se prueba en el teléfono real.
+
+## 7. Cambios pedidos por el cliente (2026-12-02, fuente: `update.md`)
+
+Decidido por el usuario (2026-12-02 y 2026-12-03); detalle y números P61–P74 en
+`docs/plan-menudeo.md`. Reemplaza lo contrario de secciones anteriores. Una sola
+entrega.
+
+### Perfil de menudeo
+- Segundo usuario, creado con un segundo código de activación. Hace las mismas
+  funciones que el actual, pero solo sobre menudeo.
+- Solo comparten **clientes** y **saldo inicial**. Ningún perfil ve productos,
+  órdenes ni deuda de órdenes del otro; la separación la impone la API.
+- Stock propio, solo ajuste manual, sin traspasos. Sin productos por pieza,
+  Animales ni Registrar llegada: todo por kg.
+- 10 productos precargados con stock 0 (Res y Puerco, precios de `update.md`).
+- "Menudeo" visible en la barra superior y en el PDF.
+- No se puede borrar un cliente que debe en órdenes del otro perfil (aviso sin
+  montos).
+
+### Saldo inicial
+- Uno por cliente, compartido, con monto (≥ 0) y fecha (no futura), editable y
+  abonable; no puede quedar bajo lo ya abonado. Editar sobrescribe sin historial.
+- Se muestra siempre dentro de "Saldo anterior", nunca en "Total del periodo".
+- El abono general paga primero el saldo inicial y luego las órdenes de la más
+  antigua a la más nueva.
+
+### Notas de orden
+- Texto sin monto (máx. 500), varias por orden, con fecha y hora; solo se
+  agregan, y solo en órdenes activas.
+- Se agregan desde PC y celular, en ambos perfiles (única excepción a "móvil solo
+  lectura"). Salen en el estado de cuenta y el PDF.
+

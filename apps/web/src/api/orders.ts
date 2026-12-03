@@ -2,6 +2,7 @@ import {
   order,
   orderSummary,
   stockError,
+  type NoteInput,
   type Order,
   type OrderInput,
   type PaymentInput,
@@ -65,6 +66,9 @@ export const useVoidPayment = () =>
   useOrderMutation(({ id, paymentId, ...body }: { id: number; paymentId: number } & PaymentVoidInput) =>
     authed(`/orders/${id}/payments/${paymentId}/void`, order, { method: 'POST', body }),
   )
+
+export const useAddNote = () =>
+  useOrderMutation(({ id, ...body }: { id: number } & NoteInput) => authed(`/orders/${id}/notes`, order, { method: 'POST', body }))
 
 /** Faltantes si el error es STOCK_INSUFICIENTE (409); si no, null. La web reenvía con confirmOverstock si el usuario acepta. */
 export function stockShortages(e: unknown): StockShortage[] | null {

@@ -7,6 +7,7 @@ import { ListSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/dates'
 import { money, qtyLabel } from '../lib/labels'
 import { useCanEdit } from '../mode'
+import OrderNotes from './OrderNotes'
 import OrderPayments from './OrderPayments'
 
 export default function OrderDetailPage() {
@@ -92,6 +93,7 @@ export default function OrderDetailPage() {
             </li>
           </ul>
           <OrderPayments order={order.data} canEdit={canEdit} />
+          <OrderNotes order={order.data} />
         </>
       )}
     </section>

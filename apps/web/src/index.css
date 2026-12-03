@@ -189,6 +189,16 @@ a.row:focus-visible {
 .row-main {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
+}
+.note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.badge {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-text);
+  border-radius: var(--radius);
 }
 .row-actions {
   display: flex;
@@ -229,6 +239,11 @@ a.button {
   color: var(--color-text);
   border: var(--border-width) solid var(--color-border);
   transition: border-color var(--duration-fast) var(--easing);
+}
+textarea.input {
+  height: auto;
+  padding: var(--space-3) var(--space-4);
+  resize: vertical;
 }
 /* Casilla (p. ej. "Se cuenta por pieza"): tamaño nativo, no el ancho y alto de un campo de texto. */
 .input[type='checkbox'] {

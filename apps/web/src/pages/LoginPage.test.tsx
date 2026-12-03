@@ -10,7 +10,7 @@ const fill = async (label: string, value: string) =>
 describe('LoginPage', () => {
   it('sin usuario creado muestra primer uso y guarda el token al crear la cuenta', async () => {
     const fetchMock = stubApi({
-      'GET /auth/status': [200, { configured: false }],
+      'GET /auth/status': [200, { configured: false, canSetup: true }],
       'POST /auth/setup': [200, { token: 't-setup' }],
     })
     renderApp(<LoginPage />)
@@ -30,7 +30,7 @@ describe('LoginPage', () => {
 
   it('con usuario creado muestra login; guarda el token', async () => {
     stubApi({
-      'GET /auth/status': [200, { configured: true }],
+      'GET /auth/status': [200, { configured: true, canSetup: false }],
       'POST /auth/login': [200, { token: 't-login' }],
     })
     renderApp(<LoginPage />)
@@ -42,7 +42,7 @@ describe('LoginPage', () => {
 
   it('login incorrecto muestra el mensaje de la API y no toca la sesión', async () => {
     stubApi({
-      'GET /auth/status': [200, { configured: true }],
+      'GET /auth/status': [200, { configured: true, canSetup: false }],
       'POST /auth/login': [401, { code: 'NO_AUTENTICADO', message: 'Usuario o contraseña incorrectos' }],
     })
     renderApp(<LoginPage />)
@@ -54,7 +54,7 @@ describe('LoginPage', () => {
   })
 
   it('mientras carga el estado muestra skeleton, no spinner', () => {
-    stubApi({ 'GET /auth/status': [200, { configured: true }] })
+    stubApi({ 'GET /auth/status': [200, { configured: true, canSetup: false }] })
     const { container } = renderApp(<LoginPage />)
     expect(container.querySelector('[data-skeleton]')).not.toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()

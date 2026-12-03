@@ -22,9 +22,9 @@ async function setup() {
 
 describe("GET /auth/status", () => {
   it("configured false sin usuario, true tras setup", async () => {
-    expect((await api.call("GET", "/auth/status")).body).toEqual({ configured: false });
+    expect((await api.call("GET", "/auth/status")).body).toEqual({ configured: false, canSetup: true });
     await setup();
-    expect((await api.call("GET", "/auth/status")).body).toEqual({ configured: true });
+    expect((await api.call("GET", "/auth/status")).body).toEqual({ configured: true, canSetup: false });
   });
 });
 

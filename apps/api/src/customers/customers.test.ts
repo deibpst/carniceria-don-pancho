@@ -200,9 +200,9 @@ describe("saldo pendiente por cliente", () => {
     await mkOrder(ana, [["1", "100"]]);
     await mkOrder(beto, [["2", "100"]]);
     await mkOrder(beto, [["1", "100"]], "CANCELADA");
-    expect(asPairs(await pendingByCustomer(api.prisma)).sort()).toEqual([[ana, "100.00"], [beto, "200.00"]].sort());
-    expect(asPairs(await pendingByCustomer(api.prisma, beto))).toEqual([[beto, "200.00"]]);
-    expect((await pendingByCustomer(api.prisma, 999999)).size).toBe(0);
+    expect(asPairs(await pendingByCustomer(api.prisma, {})).sort()).toEqual([[ana, "100.00"], [beto, "200.00"]].sort());
+    expect(asPairs(await pendingByCustomer(api.prisma, { customerId: beto }))).toEqual([[beto, "200.00"]]);
+    expect((await pendingByCustomer(api.prisma, { customerId: 999999 })).size).toBe(0);
   });
 
   it("POST y PATCH siguen devolviendo el cliente (sin pending)", async () => {

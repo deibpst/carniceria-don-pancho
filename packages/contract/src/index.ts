@@ -21,7 +21,14 @@ const id = z.number().int().positive();
 const piecesCount = z.number().int().min(1).max(100_000);
 const isoDate = z.iso.datetime();
 
-export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS", "CORTES_PREMIUM"]);
+export const category = z.enum(["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS", "CORTES_PREMIUM", "MENUDEO_RES", "MENUDEO_PUERCO"]);
+/** Cada usuario tiene un perfil: solo ve sus productos y órdenes; comparten clientes y saldo inicial. */
+export const profile = z.enum(["PRINCIPAL", "MENUDEO"]);
+/** El perfil de un producto sale de su categoría. */
+export const profileCategories: Record<z.infer<typeof profile>, z.infer<typeof category>[]> = {
+  PRINCIPAL: ["RES_CARNE", "RES_VISCERAS", "PUERCO", "POLLO", "EMBUTIDOS", "CORTES_PREMIUM"],
+  MENUDEO: ["MENUDEO_RES", "MENUDEO_PUERCO"],
+};
 export const orderStatus = z.enum(["ACTIVA", "CANCELADA"]);
 export const period = z.enum(["week", "fortnight", "month", "year"]);
 
@@ -39,6 +46,7 @@ export const errorCode = z.enum([
   "TOTAL_MENOR_A_ABONADO", // 409 (editar orden: details: { paid })
   "MODO_CON_STOCK", // 409 (cambiar countsPieces con stock de la unidad actual ≠ 0)
   "PRODUCTO_EN_ANIMAL", // 409 (apagar countsPieces de un producto que es pieza de un animal)
+  "SALDO_EN_OTRO_PERFIL", // 409 (borrar un cliente que debe en órdenes del otro perfil)
   "INTERNO", // 500 (error inesperado; sin detalles)
 ]);
 export const apiError = z.object({ code: errorCode, message: z.string(), details: z.unknown().optional() });
@@ -51,7 +59,9 @@ export const stockError = apiError.extend({ code: z.literal("STOCK_INSUFICIENTE"
 // ── Auth ────────────────────────────────────────────────────────────────────
 // P19: largo mínimo 4 (solo al crear/cambiar; el login no revalida).
 const password = z.string().min(4, "Mínimo 4 caracteres");
-export const authStatus = z.object({ configured: z.boolean() });
+/** `canSetup`: falta alguna cuenta cuyo código de activación está configurado. */
+export const authStatus = z.object({ configured: z.boolean(), canSetup: z.boolean() });
+export const me = z.object({ profile });
 export const setupInput = z.object({ setupCode: z.string().min(1), user: z.string().trim().min(1), password });
 export const loginInput = z.object({ user: z.string().min(1), password: z.string().min(1) });
 export const accountUpdate = z
@@ -118,14 +128,18 @@ export const payment = z.object({
 /** Abono general del cliente: la API lo reparte entre sus órdenes pendientes, de la más antigua a la más nueva. */
 export const customerPaymentResult = z.object({ payments: z.array(payment) });
 
+/** Nota de una orden: texto sin monto; solo se agrega. */
+export const noteInput = z.object({ text: z.string().trim().min(1, "Escribe la nota").max(500, "Máximo 500 caracteres") });
+export const orderNote = z.object({ id, text: z.string(), createdAt: isoDate });
+
 export const order = z.object({
   id, customerId: id, customerName: z.string(), concept: z.string(), status: orderStatus,
   total: decimalString, items: z.array(orderItem), createdAt: isoDate, updatedAt: isoDate,
   /** Abonado = suma de abonos no anulados; pendiente = total − abonado. */
-  paid: decimalString, pending: decimalString, payments: z.array(payment),
+  paid: decimalString, pending: decimalString, payments: z.array(payment), notes: z.array(orderNote),
 });
-/** Listado: igual que `order` pero sin `items` ni `payments` (conserva `paid`/`pending`). */
-export const orderSummary = order.omit({ items: true, payments: true });
+/** Listado: igual que `order` pero sin `items`, `payments` ni `notes` (conserva `paid`/`pending`). */
+export const orderSummary = order.omit({ items: true, payments: true, notes: true });
 /** `from`/`to` filtran por `createdAt`: from incluido, to excluido (P15). */
 export const orderListQuery = z.object({
   customerId: z.coerce.number().int().positive().optional(),
@@ -138,10 +152,21 @@ export const orderListQuery = z.object({
 export const statementQuery = z.object({ period });
 /** Abono del periodo + la orden a la que pertenece (puede ser de un periodo anterior). */
 export const statementPayment = payment.extend({
-  order: z.object({ concept: z.string(), createdAt: isoDate, pending: decimalString }),
+  order: z.object({ concept: z.string(), createdAt: isoDate, pending: decimalString, openingBalance: z.boolean() }),
+});
+/** Saldo inicial: uno por cliente, compartido entre perfiles. `date` = día CDMX (no futuro). */
+export const openingBalanceInput = z.object({
+  amount: fitting(8, 2).refine((v) => !v.startsWith("-"), "No puede ser negativo"),
+  date: isoDate,
+});
+/** `orderId`: fila que lo guarda; se necesita para anular sus abonos. */
+export const openingBalance = z.object({
+  orderId: id, amount: decimalString, date: isoDate, paid: decimalString, pending: decimalString, payments: z.array(payment),
 });
 export const statement = z.object({
   customer: customer,
+  profile, // de quien lo pide: el PDF marca "Menudeo"
+  openingBalance: openingBalance.nullable(),
   range: z.object({ from: isoDate, to: isoDate }), // from incluido, to excluido (inicio del día siguiente, CDMX→UTC)
   orders: z.array(order), // solo ACTIVA
   total: decimalString, // suma de las órdenes del periodo
@@ -175,6 +200,11 @@ export type SetupInput = z.infer<typeof setupInput>;
 export type LoginInput = z.infer<typeof loginInput>;
 export type Period = z.infer<typeof period>;
 export type Category = z.infer<typeof category>;
+export type Profile = z.infer<typeof profile>;
+export type OrderNote = z.infer<typeof orderNote>;
+export type NoteInput = z.infer<typeof noteInput>;
+export type OpeningBalance = z.infer<typeof openingBalance>;
+export type OpeningBalanceInput = z.infer<typeof openingBalanceInput>;
 export type Customer = z.infer<typeof customer>;
 export type CustomerCreate = z.infer<typeof customerCreate>;
 export type Product = z.infer<typeof product>;

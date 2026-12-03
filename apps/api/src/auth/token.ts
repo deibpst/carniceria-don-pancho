@@ -5,14 +5,14 @@ const HEADER = b64({ alg: "HS256", typ: "JWT" });
 const hmac = (data: string, secret: string) => createHmac("sha256", secret).update(data).digest("base64url");
 
 // Sin exp (decidido, plan §8): el token vale mientras `v` coincida con User.tokenVersion.
-export function signToken(version: number, secret: string): string {
+export function signToken(version: number, secret: string, userId = 1): string {
   if (!secret) throw new Error("JWT_SECRET vacío");
-  const data = `${HEADER}.${b64({ v: version })}`;
+  const data = `${HEADER}.${b64({ v: version, u: userId })}`;
   return `${data}.${hmac(data, secret)}`;
 }
 
 /** `null` si la firma, el algoritmo o el payload no son válidos. Nunca lanza. */
-export function verifyToken(token: string, secret: string): { version: number } | null {
+export function verifyToken(token: string, secret: string): { version: number; userId: number } | null {
   const parts = token.split(".");
   if (!secret || parts.length !== 3) return null;
   const [header, payload, sig] = parts as [string, string, string];
@@ -22,8 +22,10 @@ export function verifyToken(token: string, secret: string): { version: number } 
   const given = Buffer.from(sig);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
-    const { v } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { v?: unknown };
-    return typeof v === "number" && Number.isInteger(v) && v >= 0 ? { version: v } : null;
+    // Sin `u`: token emitido antes de los perfiles, cuando solo existía el usuario 1.
+    const { v, u = 1 } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { v?: unknown; u?: unknown };
+    const int = (n: unknown, min: number): n is number => typeof n === "number" && Number.isInteger(n) && n >= min;
+    return int(v, 0) && int(u, 1) ? { version: v, userId: u } : null;
   } catch {
     return null;
   }

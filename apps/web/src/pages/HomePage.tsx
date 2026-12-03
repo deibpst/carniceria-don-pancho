@@ -7,7 +7,7 @@ function ModePicker() {
   return (
     <section className="card">
       <h1>¿Cómo vas a usar la app?</h1>
-      <p className="muted">{wide ? 'Modo PC: puedes editar.' : 'Modo Móvil: solo lectura.'}</p>
+      <p className="muted">{wide ? 'Modo PC: puedes editar.' : 'Modo Móvil: solo lectura (puedes agregar notas).'}</p>
       <button className="button" onClick={() => setMode(wide ? 'pc' : 'movil')}>
         {wide ? 'PC' : 'Móvil'}
       </button>

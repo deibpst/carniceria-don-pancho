@@ -14,7 +14,8 @@ el mismo origen: no hay CORS ni proxy. En desarrollo Vite sigue reenviando
 - Build: `bun install --frozen-lockfile && bun run build` (`prisma generate` +
   build de la web, que incluye el service worker).
 - Antes de cada deploy: `bunx prisma migrate deploy && bunx prisma db seed` (el seed
-  solo siembra los 12 productos de `REQUIREMENTS.MD` §4 si la tabla está vacía; pre-deploy de Render; si
+  siembra los 12 productos de `REQUIREMENTS.MD` §4 y los 10 de menudeo de §7, cada grupo solo si no tiene
+  ningún producto; pre-deploy de Render; si
   falla, el deploy falla y sigue la versión anterior; doc de Render, Deploys).
 - Arranque: `node_modules/.bin/tsx apps/api/src/index.ts` (P50).
 - Versiones: `.node-version` = 24.22.1 (default actual de Render según su doc),
@@ -30,6 +31,7 @@ el mismo origen: no hay CORS ni proxy. En desarrollo Vite sigue reenviando
 | `DATABASE_URL` | `render.yaml`: `fromDatabase` (URL interna). **No verificado**: si la conexión interna del adaptador `pg` exige SSL. Si falla al primer arranque, es lo primero a revisar |
 | `JWT_SECRET` | generada por Render (`generateValue`). Cambiarla cierra todas las sesiones |
 | `SETUP_CODE` | la escribe el dueño del servicio al crearlo (`sync: false`) |
+| `SETUP_CODE_MENUDEO` | código de activación de la cuenta de menudeo (`sync: false`); largo y aleatorio |
 | `PORT` | la pone Render |
 
 ## Primer deploy (checklist)
@@ -55,6 +57,22 @@ Solo ejecuta quien administra Render (el desarrollador).
 8. Instalar la PWA en la computadora de la carnicería (Chrome/Edge: ícono de
    instalar en la barra de direcciones) y abrirla sin conexión: debe abrir y
    mostrar "No se pudo conectar con el servidor" con Reintentar.
+
+## Cuenta de menudeo (P61 a P74, `docs/plan-menudeo.md`)
+
+1. En el dashboard de Render > servicio > Environment, **añadir a mano**
+   `SETUP_CODE_MENUDEO` (p. ej. `openssl rand -hex 24`). Al actualizar un
+   Blueprint ya creado, Render ignora las variables `sync: false` nuevas
+   (render.com/docs/blueprint-spec, "Prompting for secret values", leído
+   2026-12-03). El código es lo único que protege el alta: no hay límite de
+   intentos.
+2. Tras el deploy, **crear la cuenta de inmediato**: abrir la app sin sesión >
+   "Tengo un código de activación" > código + usuario (distinto al del otro
+   perfil) + contraseña larga.
+3. Confirmar que están los 10 productos con stock 0 y que `GET /api/auth/status`
+   responde `"canSetup":false`.
+4. Una vez que existen productos de menudeo, **volver a una versión anterior del
+   código no es seguro**: no conoce las categorías nuevas.
 
 ## PWA (P51 a P53)
 
@@ -119,8 +137,9 @@ temporal en el primer domingo.
 
 ## Si se olvida la contraseña
 
-`bun run auth:reset` con `DATABASE_URL` apuntando a la URL **externa** de la BD
+`bun run auth:reset -- --perfil=principal|menudeo --yes` con `DATABASE_URL` apuntando a la URL **externa** de la BD
 (§3.1 del plan). La base no acepta conexiones externas (`ipAllowList: []`): antes,
 añadir tu IP en el dashboard de Render (Info > Access Control) y quitarla después.
-**No verificado**: el nombre exacto de esa sección del dashboard. Después abrir la web: vuelve el primer uso y
-hace falta `SETUP_CODE`.
+**No verificado**: el nombre exacto de esa sección del dashboard. Borra solo la cuenta de ese perfil. Después abrir la web y crearla de nuevo
+con su código (`SETUP_CODE` o `SETUP_CODE_MENUDEO`; si la otra cuenta existe,
+con el botón "Tengo un código de activación").
