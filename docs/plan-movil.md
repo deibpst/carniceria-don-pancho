@@ -43,8 +43,9 @@ Migración `20261203120000_envios_repetidos`: solo crea la tabla `Submission`
 ## Aviso para el cliente
 
 > Ya podrá usar el celular igual que la computadora. Necesita internet: sin
-> conexión no se guarda nada. Si al guardar aparece un error de conexión, no
-> salga de la pantalla: cuando regrese la señal, vuelva a presionar guardar. Si
-> ya salió o cerró la app, revise primero si quedó registrado antes de capturarlo
-> otra vez. Ponga bloqueo de pantalla al celular: la sesión queda abierta. Si lo
-> pierde, avise para cerrar todas las sesiones.
+> conexión no se guarda nada. Si al guardar aparece un error de conexión, haga lo
+> que diga el mensaje: en órdenes, abonos, llegadas y ajustes puede volver a
+> guardar sin salir de la pantalla; en lo demás, revise primero si quedó
+> registrado. Si ya salió o cerró la app, revise antes de capturarlo otra vez.
+> Ponga bloqueo de pantalla al celular: la sesión queda abierta. Si lo pierde,
+> avise para cerrar todas las sesiones.
