@@ -235,6 +235,8 @@ a.button {
 }
 .input {
   width: 100%;
+  /* 16 px: con menos, Safari en iPhone hace zoom al enfocar el campo. */
+  font-size: var(--font-size-base);
   background: var(--color-bg);
   color: var(--color-text);
   border: var(--border-width) solid var(--color-border);

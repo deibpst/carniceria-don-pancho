@@ -41,7 +41,13 @@ function AnimalForm({ initial, pieceProducts }: { initial?: Animal; pieceProduct
       {rows.map((row, i) => (
         <fieldset key={i} className="line">
           <legend>Pieza {i + 1}</legend>
-          <SelectField label="Producto" required value={row.productId} onChange={(e) => setRow(i, { productId: e.target.value })}>
+          <SelectField
+            label="Producto"
+            required
+            value={row.productId}
+            full={pieceProducts.find((p) => String(p.id) === row.productId)?.name}
+            onChange={(e) => setRow(i, { productId: e.target.value })}
+          >
             <option value="">Elige un producto</option>
             {/* Un producto no se repite dentro del animal: los ya elegidos en otras filas no se ofrecen. */}
             {pieceProducts

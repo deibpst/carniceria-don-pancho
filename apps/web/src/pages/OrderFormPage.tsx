@@ -147,7 +147,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
         send(false)
       }}
     >
-      <SelectField label="Cliente" required value={form.customerId} onChange={(e) => edit((f) => ({ ...f, customerId: e.target.value }))}>
+      <SelectField
+        label="Cliente"
+        required
+        value={form.customerId}
+        full={customerOptions.find((c) => String(c.id) === form.customerId)?.name}
+        onChange={(e) => edit((f) => ({ ...f, customerId: e.target.value }))}
+      >
         <option value="">Elige un cliente</option>
         {customerOptions.map((c) => (
           <option key={c.id} value={c.id}>
@@ -179,7 +185,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
       {form.items.map((line, i) => (
         <fieldset key={i} className="line">
           <legend>Línea {i + 1}</legend>
-          <SelectField label="Producto" required value={line.productId} onChange={(e) => void pickProduct(i, e.target.value)}>
+          <SelectField
+            label="Producto"
+            required
+            value={line.productId}
+            full={products.data?.find((p) => String(p.id) === line.productId)?.name}
+            onChange={(e) => void pickProduct(i, e.target.value)}
+          >
             <option value="">Elige un producto</option>
             {products.data?.map((p) => (
               <option key={p.id} value={p.id}>

@@ -46,6 +46,16 @@ describe('OrderFormPage', () => {
     await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('120.00'))
   })
 
+  it('repite completos el cliente y el producto elegidos: en pantalla angosta el selector los corta', async () => {
+    stubApi(baseRoutes)
+    const { container } = renderNew()
+    await screen.findByLabelText('Cliente')
+    const shown = () => [...container.querySelectorAll('p')].map((p) => p.textContent)
+    expect(shown()).toEqual([])
+    await fillLine()
+    expect(shown()).toEqual(['Ana Pérez', 'Bistec'])
+  })
+
   it('al enfocar el precio se selecciona todo el monto', async () => {
     stubApi(baseRoutes)
     renderNew()
