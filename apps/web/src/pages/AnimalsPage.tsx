@@ -3,7 +3,7 @@ import { useAnimals } from '../api/animals'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 
-/** `/animales`: recetas de despiece (solo edición: la ruta vive dentro de `EditOnly`). */
+/** `/animales`: recetas de despiece. */
 export default function AnimalsPage() {
   const animals = useAnimals()
 

@@ -6,13 +6,11 @@ import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/dates'
 import { money, qtyLabel } from '../lib/labels'
-import { useCanEdit } from '../mode'
 import OrderNotes from './OrderNotes'
 import OrderPayments from './OrderPayments'
 
 export default function OrderDetailPage() {
   const id = Number(useParams().id)
-  const canEdit = useCanEdit()
   const order = useOrder(id)
   const cancel = useCancelOrder()
   const [confirming, setConfirming] = useState(false)
@@ -24,7 +22,7 @@ export default function OrderDetailPage() {
         <Link className="button button-ghost" to="/ordenes">
           Volver a órdenes
         </Link>
-        {canEdit && order.data?.status === 'ACTIVA' && (
+        {order.data?.status === 'ACTIVA' && (
           <>
             <Link className="button button-ghost" to={`/ordenes/${id}/editar`}>
               Editar
@@ -92,7 +90,7 @@ export default function OrderDetailPage() {
               <strong>{money(order.data.pending)}</strong>
             </li>
           </ul>
-          <OrderPayments order={order.data} canEdit={canEdit} />
+          <OrderPayments order={order.data} />
           <OrderNotes order={order.data} />
         </>
       )}

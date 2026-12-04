@@ -7,10 +7,8 @@ import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import { dayStartIso, formatDateTime, monthStartYmd, nextDayStartIso } from '../lib/dates'
 import { money } from '../lib/labels'
-import { useCanEdit } from '../mode'
 
 export default function OrdersPage() {
-  const canEdit = useCanEdit()
   const [params, setParams] = useSearchParams()
   // Sin paginación en la API: por defecto solo el mes en curso (CDMX); se amplía con las fechas.
   const [monthStart] = useState(() => monthStartYmd(new Date()))
@@ -59,11 +57,9 @@ export default function OrdersPage() {
           <input className="input" type="date" name="hasta" defaultValue={hasta} />
         </label>
         <button className="button button-ghost">Filtrar</button>
-        {canEdit && (
-          <Link className="button" to="/ordenes/nueva">
-            Nueva orden
-          </Link>
-        )}
+        <Link className="button" to="/ordenes/nueva">
+          Nueva orden
+        </Link>
       </form>
       {orders.isPending ? (
         <ListSkeleton />

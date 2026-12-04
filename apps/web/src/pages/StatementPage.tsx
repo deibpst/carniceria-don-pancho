@@ -13,16 +13,11 @@ import { formatDateTime } from '../lib/dates'
 import { periodLabelText, qtyLabel } from '../lib/labels'
 import { formatDay, moneyGrouped, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
-import { useCanEdit } from '../mode'
 import OpeningBalanceSection from './OpeningBalanceSection'
 
-/**
- * Lectura (también en Móvil): vista previa y Descargar PDF (también en Móvil, pedido del cliente 2026-11-27).
- * WhatsApp y registrar abono solo en PC (P5).
- */
+/** Vista previa, Descargar PDF, WhatsApp, abono general y saldo inicial. */
 export default function StatementPage() {
   const id = Number(useParams().id)
-  const canEdit = useCanEdit()
   const [period, setPeriod] = useState<Period>('month')
   const statement = useStatement(id, period)
   const addPayment = useAddCustomerPayment()
@@ -48,7 +43,7 @@ export default function StatementPage() {
             {download.isPending ? 'Generando PDF…' : 'Descargar PDF'}
           </button>
         )}
-        {canEdit && statement.data && (
+        {statement.data && (
           <>
             {whatsapp ? (
               <a className="button button-ghost" href={whatsapp} target="_blank" rel="noopener noreferrer">
@@ -166,7 +161,7 @@ export default function StatementPage() {
               <strong>{moneyGrouped(statement.data.balance)}</strong>
             </li>
           </ul>
-          {canEdit && Number(statement.data.balance) > 0 && (
+          {Number(statement.data.balance) > 0 && (
             <>
               <h2>Registrar abono</h2>
               <PaymentForm
@@ -181,7 +176,7 @@ export default function StatementPage() {
               />
             </>
           )}
-          <OpeningBalanceSection customerId={id} opening={statement.data.openingBalance} canEdit={canEdit} />
+          <OpeningBalanceSection customerId={id} opening={statement.data.openingBalance} />
         </>
       )}
     </section>

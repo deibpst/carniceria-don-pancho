@@ -1,14 +1,12 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mode, token } from '../auth/session'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { token } from '../auth/session'
 import { renderApp, stubApi } from '../test/utils'
 import AccountPage from './AccountPage'
 
 beforeEach(() => {
   token.set('t-viejo')
-  mode.set('pc')
 })
-afterEach(() => mode.set(null))
 
 const submit = (password = 'actual') => {
   fireEvent.change(screen.getByLabelText('Usuario nuevo'), { target: { value: 'dueño2' } })

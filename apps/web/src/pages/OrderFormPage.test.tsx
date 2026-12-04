@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mode } from '../auth/session'
+import { describe, expect, it } from 'vitest'
 import { dayStartIso, todayYmd } from '../lib/dates'
 import { readDraft } from '../lib/orderDraft'
 import { baseRoutes, orderA, orderPiece, productA, productB, productPiece } from '../test/fixtures'
@@ -30,8 +29,6 @@ const fillLine = async () => {
   fireEvent.change(screen.getByLabelText('Kg'), { target: { value: '2' } })
 }
 
-beforeEach(() => mode.set('pc'))
-afterEach(() => mode.set(null))
 
 describe('OrderFormPage', () => {
   it('muestra skeleton mientras cargan clientes y productos', () => {

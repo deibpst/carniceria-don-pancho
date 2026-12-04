@@ -5,11 +5,11 @@ import PaymentList from '../components/PaymentList'
 
 /**
  * Abonos de una orden. La lista se ve siempre (anulados tachados con su motivo); registrar y anular
- * solo con `canEdit` y orden ACTIVA. Los montos son los del servidor: aquí no se calcula dinero.
+ * solo en órdenes ACTIVA. Los montos son los del servidor: aquí no se calcula dinero.
  */
-export default function OrderPayments({ order, canEdit }: { order: Order; canEdit: boolean }) {
+export default function OrderPayments({ order }: { order: Order }) {
   const add = useAddPayment()
-  const editable = canEdit && order.status === 'ACTIVA'
+  const editable = order.status === 'ACTIVA'
 
   return (
     <>

@@ -31,14 +31,12 @@ function persisted(storage: () => Storage, key: string) {
 }
 
 export const token = persisted(() => localStorage, 'token')
-export const mode = persisted(() => sessionStorage, 'mode')
 
 export const useToken = () => useSyncExternalStore(token.subscribe, token.get)
 
-/** Cierra la sesión: borra token, modo y todo lo cacheado de la sesión anterior. */
+/** Cierra la sesión: borra token, borrador y todo lo cacheado de la sesión anterior. */
 export function logout() {
   token.set(null)
-  mode.set(null)
   clearDraft() // el borrador no pasa de un perfil a otro en la misma pestaña
   queryClient.clear()
 }

@@ -1,14 +1,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { mode, token } from '../auth/session'
+import { token } from '../auth/session'
 import { dayStartIso, todayYmd } from '../lib/dates'
 import { baseRoutes, orderA, orderPiece } from '../test/fixtures'
 import { editControls, renderApp, stubApi } from '../test/utils'
 
 beforeEach(() => token.set('t'))
 afterEach(() => {
-  mode.set(null)
   vi.useRealTimers()
 })
 
@@ -35,7 +34,6 @@ const renderDetail = (routes = baseRoutes) => {
 
 describe('OrderDetailPage: abonos', () => {
   it('muestra abonado, pendiente y los abonos; el anulado va tachado con su motivo', async () => {
-    mode.set('pc')
     renderDetail()
     expect(await screen.findByRole('heading', { name: 'Abonos' })).toBeTruthy()
     const totals = screen.getByText('Abonado').closest('li')!
@@ -49,13 +47,11 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('sin abonos lo dice', async () => {
-    mode.set('pc')
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, paid: '0.00', pending: '360.00', payments: [] }] })
     expect(await screen.findByText('Sin abonos.')).toBeTruthy()
   })
 
   it('registrar abono: monto, fecha (hoy, máximo hoy) y nota; manda POST con el inicio del día CDMX y limpia el formulario', async () => {
-    mode.set('pc')
     const today = todayYmd(new Date())
     const fetchMock = renderDetail({ ...baseRoutes, 'POST /orders/3/payments': [201, { ...orderA, paid: '150.00', pending: '210.00' }] })
     const date = (await screen.findByLabelText('Fecha')) as HTMLInputElement
@@ -71,7 +67,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('la nota es opcional: sin ella no se manda', async () => {
-    mode.set('pc')
     const fetchMock = renderDetail({ ...baseRoutes, 'POST /orders/3/payments': [201, orderA] })
     await screen.findByLabelText('Monto')
     fillPayment('10')
@@ -81,7 +76,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('abono mayor al pendiente: muestra el aviso del servidor y conserva lo escrito', async () => {
-    mode.set('pc')
     const message = 'El abono ($500.00) es mayor al pendiente de la orden ($260.00)'
     renderDetail({
       ...baseRoutes,
@@ -95,7 +89,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('"Registrar abono" queda deshabilitado mientras se envía (sin doble envío)', async () => {
-    mode.set('pc')
     const fetchMock = renderDetail()
     hang(fetchMock, '/orders/3/payments')
     await screen.findByLabelText('Monto')
@@ -108,7 +101,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('"Sí, anular" queda deshabilitado mientras se envía', async () => {
-    mode.set('pc')
     const fetchMock = renderDetail()
     hang(fetchMock, '/orders/3/payments/21/void')
     fireEvent.click(await screen.findByRole('button', anular))
@@ -121,7 +113,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('la fecha por defecto sigue a "hoy" si la pantalla queda abierta pasada la medianoche CDMX', async () => {
-    mode.set('pc')
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-18T18:00:00Z')) // 12:00 CDMX
     renderDetail()
@@ -133,7 +124,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('una fecha ya elegida no se pisa al cambiar el día; solo el máximo avanza', async () => {
-    mode.set('pc')
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-18T18:00:00Z'))
     renderDetail()
@@ -145,7 +135,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('anular pide el motivo en línea antes de mandar nada, y manda POST .../void', async () => {
-    mode.set('pc')
     const fetchMock = renderDetail({ ...baseRoutes, 'POST /orders/3/payments/21/void': [200, orderA] })
     fireEvent.click(await screen.findByRole('button', anular))
     expect(calls(fetchMock, 'POST', '/orders/3/payments/21/void')).toHaveLength(0)
@@ -156,7 +145,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('anular sin motivo no manda nada; "No" cierra la confirmación', async () => {
-    mode.set('pc')
     const fetchMock = renderDetail({ ...baseRoutes, 'POST /orders/3/payments/21/void': [200, orderA] })
     fireEvent.click(await screen.findByRole('button', anular))
     fireEvent.click(screen.getByRole('button', { name: 'Sí, anular' }))
@@ -167,14 +155,12 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('el abono anulado no ofrece anular de nuevo (solo el vigente)', async () => {
-    mode.set('pc')
     renderDetail()
     expect(await screen.findAllByRole('button', { name: /^Anular/ })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Anular abono de $50.00' })).toBeNull()
   })
 
   it('orden saldada: no ofrece registrar abono, pero sí anular uno', async () => {
-    mode.set('pc')
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, paid: '360.00', pending: '0.00' }] })
     await screen.findByRole('heading', { name: 'Abonos' })
     expect(screen.queryByRole('button', { name: 'Registrar abono' })).toBeNull()
@@ -183,7 +169,6 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('orden cancelada: se ven los abonos, sin registrar ni anular', async () => {
-    mode.set('pc')
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, status: 'CANCELADA', paid: '0.00', pending: '0.00' }] })
     expect(await screen.findByText('Anulado: Error de captura')).toBeTruthy()
     expect(editControls(document.body)).toEqual([])
@@ -191,33 +176,21 @@ describe('OrderDetailPage: abonos', () => {
   })
 
   it('cancelar con abonos avisa el monto abonado y que se anularán', async () => {
-    mode.set('pc')
     renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar orden' }))
     expect(screen.getByText('Tiene $100.00 en abonos; se anularán. ¿Cancelar?')).toBeTruthy()
   })
 
   it('cancelar sin abonos: aviso de siempre', async () => {
-    mode.set('pc')
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, paid: '0.00', pending: '360.00', payments: [] }] })
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar orden' }))
     expect(screen.getByText('¿Cancelar la orden? Se devuelve el stock.')).toBeTruthy()
   })
 
-  it('en Móvil se ven los abonos, sin formulario ni botones de edición', async () => {
-    mode.set('movil')
-    stubApi(baseRoutes)
-    const { container } = renderApp(<App />, '/ordenes/3')
-    expect(await screen.findByText('Anulado: Error de captura')).toBeTruthy()
-    expect(screen.getByText('Abonado')).toBeTruthy()
-    expect(screen.queryByLabelText('Monto')).toBeNull()
-    expect(editControls(container)).toEqual([])
-  })
 })
 
 describe('OrderDetailPage: productos por pieza', () => {
   it('línea por pieza: "1 pz · 20.000 kg × $120.00" con su importe; la de kg queda como siempre', async () => {
-    mode.set('pc')
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, orderPiece] })
     expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
     expect(screen.getByText('$2400.00')).toBeTruthy()
@@ -225,11 +198,4 @@ describe('OrderDetailPage: productos por pieza', () => {
     expect(screen.queryByText(/pz · 2\.000/)).toBeNull()
   })
 
-  it('en Móvil se lee igual y sin controles de edición', async () => {
-    mode.set('movil')
-    stubApi({ ...baseRoutes, 'GET /orders/3': [200, orderPiece] })
-    const { container } = renderApp(<App />, '/ordenes/3')
-    expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
-    expect(editControls(container)).toEqual([])
-  })
 })

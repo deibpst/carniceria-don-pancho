@@ -12,6 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { arrayOf, authed, ApiRequestError } from './client'
 import { invalidateProducts } from './products'
+import { useSubmitKey, wasAlreadySaved } from './submitKey'
 
 export type OrderFilters = { customerId?: string; status?: string; from?: string; to?: string }
 
@@ -33,20 +34,20 @@ export const useOrder = (id: number | undefined) =>
  */
 function useOrderMutation<V>(fn: (v: V) => Promise<Order>) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ['orders'] }),
-        qc.invalidateQueries({ queryKey: ['customers'] }),
-        qc.invalidateQueries({ queryKey: ['statement'] }),
-        invalidateProducts(qc),
-      ]),
-  })
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['orders'] }),
+      qc.invalidateQueries({ queryKey: ['customers'] }),
+      qc.invalidateQueries({ queryKey: ['statement'] }),
+      invalidateProducts(qc),
+    ])
+  // Ya guardado en un intento anterior: se refresca para que se pueda revisar.
+  return useMutation({ mutationFn: fn, onSuccess: refresh, onError: (e) => (wasAlreadySaved(e) ? refresh() : undefined) })
 }
 
+/** `key`: la pone el formulario, porque vive con el borrador. */
 export const useCreateOrder = () =>
-  useOrderMutation((body: OrderInput) => authed('/orders', order, { method: 'POST', body }))
+  useOrderMutation(({ key, ...body }: OrderInput & { key: string }) => authed('/orders', order, { method: 'POST', body, idempotencyKey: key }))
 
 export const useUpdateOrder = () =>
   useOrderMutation(({ id, ...body }: { id: number } & OrderInput) =>
@@ -57,10 +58,12 @@ export const useCancelOrder = () =>
   useOrderMutation((id: number) => authed(`/orders/${id}/cancel`, order, { method: 'POST' }))
 
 /** Ambas responden con la orden ya actualizada (abonado, pendiente y abonos). */
-export const useAddPayment = () =>
-  useOrderMutation(({ id, ...body }: { id: number } & PaymentInput) =>
-    authed(`/orders/${id}/payments`, order, { method: 'POST', body }),
+export const useAddPayment = () => {
+  const withKey = useSubmitKey()
+  return useOrderMutation(({ id, ...body }: { id: number } & PaymentInput) =>
+    withKey((idempotencyKey) => authed(`/orders/${id}/payments`, order, { method: 'POST', body, idempotencyKey })),
   )
+}
 
 export const useVoidPayment = () =>
   useOrderMutation(({ id, paymentId, ...body }: { id: number; paymentId: number } & PaymentVoidInput) =>

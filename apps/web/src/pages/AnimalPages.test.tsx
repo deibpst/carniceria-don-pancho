@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { mode, token } from '../auth/session'
+import { token } from '../auth/session'
 import { baseRoutes, becerro, cuartoDelantero, pezcuezo, productA } from '../test/fixtures'
 import { renderApp, stubApi } from '../test/utils'
 
@@ -15,9 +15,7 @@ const called = (fetchMock: ReturnType<typeof stubApi>, url: string) => fetchMock
 
 beforeEach(() => {
   token.set('t')
-  mode.set('pc')
 })
-afterEach(() => mode.set(null))
 
 /** Productos con dos por pieza (los únicos que el formulario de animales ofrece) y uno por kg. */
 const withPieceProducts: Record<string, [number, unknown]> = {
@@ -159,21 +157,13 @@ describe('Animales', () => {
 })
 
 describe('Productos: enlaces a animales y llegadas', () => {
-  it('en PC la barra de productos los ofrece', async () => {
+  it('la barra de productos los ofrece', async () => {
     stubApi(baseRoutes)
     renderApp(<App />, '/productos')
     expect((await screen.findByRole('link', { name: 'Animales' })).getAttribute('href')).toBe('/animales')
     expect(screen.getByRole('link', { name: 'Registrar llegada' }).getAttribute('href')).toBe('/productos/llegada')
   })
 
-  it('en Móvil no existen', async () => {
-    mode.set('movil')
-    stubApi(baseRoutes)
-    renderApp(<App />, '/productos')
-    await screen.findByText('Bistec')
-    expect(screen.queryByRole('link', { name: 'Animales' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Registrar llegada' })).toBeNull()
-  })
 })
 
 describe('al guardar se invalidan animales y productos', () => {

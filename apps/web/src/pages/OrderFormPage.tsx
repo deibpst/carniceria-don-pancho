@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useCustomers } from '../api/customers'
 import { stockShortages, useCreateOrder, useOrder, useUpdateOrder } from '../api/orders'
 import { useFetchLastPrice, useProducts } from '../api/products'
+import { newSubmitKey, wasAlreadySaved } from '../api/submitKey'
 import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import SelectField from '../components/SelectField'
@@ -120,8 +121,16 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
       navigate(`/ordenes/${o.id}`)
     }
     const callbacks = { onSuccess: done, onSettled: () => void (sending.current = false) }
-    if (orderId) update.mutate({ id: orderId, ...input }, callbacks)
-    else create.mutate(input, callbacks)
+    if (orderId) {
+      update.mutate({ id: orderId, ...input }, callbacks)
+      return
+    }
+    const key = form.key ?? newSubmitKey()
+    setForm((f) => ({ ...f, key })) // sin `edit`: guardar la llave no es un cambio del usuario
+    create.mutate(
+      { ...input, key },
+      { ...callbacks, onError: (e) => void (wasAlreadySaved(e) && setForm((f) => ({ ...f, key: undefined }))) },
+    )
   }
 
   const shortages = stockShortages(mutation.error)

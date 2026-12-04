@@ -33,9 +33,8 @@ function OpeningBalanceForm({ customerId, current }: { customerId: number; curre
   )
 }
 
-/** Saldo inicial del cliente (compartido entre perfiles): monto, fecha y sus abonos. Capturar y anular solo con `canEdit`. */
-export default function OpeningBalanceSection({ customerId, opening, canEdit }: { customerId: number; opening: OpeningBalance | null; canEdit: boolean }) {
-  if (!opening && !canEdit) return null
+/** Saldo inicial del cliente (compartido entre perfiles): monto, fecha y sus abonos. */
+export default function OpeningBalanceSection({ customerId, opening }: { customerId: number; opening: OpeningBalance | null }) {
   return (
     <>
       <h2>Saldo inicial</h2>
@@ -50,12 +49,12 @@ export default function OpeningBalanceSection({ customerId, opening, canEdit }: 
               Abonado {moneyGrouped(opening.paid)} · Pendiente {moneyGrouped(opening.pending)}
             </span>
           </div>
-          <PaymentList orderId={opening.orderId} payments={opening.payments} editable={canEdit} />
+          <PaymentList orderId={opening.orderId} payments={opening.payments} editable />
         </>
       ) : (
         <p className="muted">Sin saldo inicial.</p>
       )}
-      {canEdit && <OpeningBalanceForm key={opening ? `${opening.amount} ${opening.date}` : 'nuevo'} customerId={customerId} current={opening} />}
+      <OpeningBalanceForm key={opening ? `${opening.amount} ${opening.date}` : 'nuevo'} customerId={customerId} current={opening} />
     </>
   )
 }

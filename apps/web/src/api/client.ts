@@ -17,6 +17,8 @@ export class ApiRequestError extends Error {
 type Options = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
+  /** Cabecera `Idempotency-Key` de las escrituras que suman: un reintento con la misma llave no se aplica dos veces. */
+  idempotencyKey?: string
   /** Ruta que exige Bearer. Solo en estas, NO_AUTENTICADO significa sesión inválida y cierra sesión. */
   protectedRoute?: boolean
 }
@@ -25,6 +27,7 @@ type Options = {
 export async function request<T>(path: string, schema: Schema<T>, opts: Options = {}): Promise<T> {
   const headers = new Headers()
   if (opts.body !== undefined) headers.set('content-type', 'application/json')
+  if (opts.idempotencyKey) headers.set('idempotency-key', opts.idempotencyKey)
   if (opts.protectedRoute) {
     const t = token.get()
     if (t) headers.set('authorization', `Bearer ${t}`)

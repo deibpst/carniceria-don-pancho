@@ -5,10 +5,8 @@ import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 import { money } from '../lib/labels'
-import { useCanEdit } from '../mode'
 
 export default function CustomersPage() {
-  const canEdit = useCanEdit()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const customers = useCustomers(q)
@@ -34,11 +32,9 @@ export default function CustomersPage() {
           </label>
           <button className="button button-ghost">Buscar</button>
         </form>
-        {canEdit && (
-          <Link className="button" to="/clientes/nuevo">
-            Nuevo cliente
-          </Link>
-        )}
+        <Link className="button" to="/clientes/nuevo">
+          Nuevo cliente
+        </Link>
       </div>
       <FormError error={remove.error} />
       {customers.isPending ? (
@@ -60,8 +56,7 @@ export default function CustomersPage() {
                 <Link className="button button-ghost" to={`/clientes/${c.id}/estado-de-cuenta`}>
                   Estado de cuenta
                 </Link>
-                {canEdit &&
-                  (confirming === c.id ? (
+                {confirming === c.id ? (
                     <>
                       <span>¿Borrar a {c.name}?</span>
                       <button
@@ -84,7 +79,7 @@ export default function CustomersPage() {
                         Borrar
                       </button>
                     </>
-                  ))}
+                  )}
               </div>
             </li>
           ))}
