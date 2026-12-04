@@ -48,7 +48,7 @@ export default function PaymentForm({
     <>
       {!wide && <p className="muted">Pendiente {pending}</p>}
       <form
-        className="toolbar"
+        className={wide ? 'toolbar' : 'form'}
         onSubmit={(e) => {
           e.preventDefault()
           const note = form.note.trim()

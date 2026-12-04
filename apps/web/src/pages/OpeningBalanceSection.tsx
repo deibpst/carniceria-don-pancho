@@ -5,17 +5,19 @@ import FormError from '../components/FormError'
 import PaymentList from '../components/PaymentList'
 import { dayStartIso, todayYmd } from '../lib/dates'
 import { formatDay, moneyGrouped } from '../lib/statement'
+import { useIsWide } from '../lib/useIsWide'
 
 /** Capturar o sobrescribir el saldo inicial. Campos no controlados: `key` en el llamador los rellena tras guardar. */
 function OpeningBalanceForm({ customerId, current }: { customerId: number; current: OpeningBalance | null }) {
   const save = useSaveOpeningBalance()
+  const wide = useIsWide()
   // oxlint-disable-next-line react/purity -- leer el reloj en cada render es lo que se quiere aquí
   const today = todayYmd(new Date())
 
   return (
     <>
       <form
-        className="toolbar"
+        className={wide ? 'toolbar' : 'form'}
         onSubmit={(e) => {
           e.preventDefault()
           const f = new FormData(e.currentTarget)

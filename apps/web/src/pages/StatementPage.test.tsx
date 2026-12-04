@@ -203,3 +203,22 @@ describe('estado de cuenta: ir a registrar abono', () => {
     expect(screen.queryByRole('button', jump)).toBeNull()
   })
 })
+
+describe('estado de cuenta: formularios de abono y saldo inicial', () => {
+  const narrow = window.matchMedia
+  afterEach(() => void (window.matchMedia = narrow))
+  const forms = async () => {
+    stubApi(baseRoutes)
+    renderApp(<App />, route)
+    return [await screen.findByLabelText('Monto'), screen.getByLabelText('Monto del saldo inicial')].map((i) => i.closest('form')!.className)
+  }
+
+  it('en pantalla angosta van en una sola columna', async () => {
+    expect(await forms()).toEqual(['form', 'form'])
+  })
+
+  it('en la PC siguen en renglón', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    expect(await forms()).toEqual(['toolbar', 'toolbar'])
+  })
+})
