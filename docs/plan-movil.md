@@ -13,6 +13,7 @@
 | P81 | En pantalla angosta, Órdenes muestra "Nueva orden" arriba y los filtros plegados; la línea plegada dice todo lo que está filtrando. |
 | P82 | En pantalla angosta, el detalle de una orden activa con saldo y el estado de cuenta con saldo tienen arriba un botón "Registrar abono" que lleva al campo "Monto"; junto al formulario se repite el pendiente. |
 | P83 | En pantalla angosta, los formularios de abono y de saldo inicial (y los filtros, P81) van en una sola columna a todo el ancho. |
+| P84 | Los montos se muestran con separador de miles en **todas** las pantallas, PC incluida (solo presentación). Los campos de captura y los mensajes de error del servidor van sin separador. |
 
 ## Cómo funciona la protección
 

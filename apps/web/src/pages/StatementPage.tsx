@@ -10,8 +10,8 @@ import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
 import { BUSINESS } from '../lib/business'
 import { formatDateTime } from '../lib/dates'
-import { periodLabelText, qtyLabel } from '../lib/labels'
-import { formatDay, moneyGrouped, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
+import { money, periodLabelText, qtyLabel } from '../lib/labels'
+import { formatDay, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { useIsWide } from '../lib/useIsWide'
 import OpeningBalanceSection from './OpeningBalanceSection'
@@ -90,7 +90,7 @@ export default function StatementPage() {
           </li>
           <li className="row">
             <strong>Saldo anterior</strong>
-            <strong>{moneyGrouped(statement.data.previousBalance)}</strong>
+            <strong>{money(statement.data.previousBalance)}</strong>
           </li>
           {statement.data.orders.length === 0 && <li className="muted">Sin órdenes en este periodo.</li>}
           {statement.data.orders.flatMap((o) => [
@@ -101,22 +101,22 @@ export default function StatementPage() {
                   Orden #{o.id} · {formatDay(o.createdAt)}
                 </span>
               </div>
-              <strong>{moneyGrouped(o.total)}</strong>
+              <strong>{money(o.total)}</strong>
             </li>,
             ...o.items.map((l) => (
               <li key={`${o.id}-${l.id}`} className="row">
                 <div className="row-main">
                   <span>{l.productName}</span>
                   <span className="muted">
-                    {qtyLabel(l)} × {moneyGrouped(l.unitPrice)}
+                    {qtyLabel(l)} × {money(l.unitPrice)}
                   </span>
                 </div>
-                <span>{moneyGrouped(l.lineTotal)}</span>
+                <span>{money(l.lineTotal)}</span>
               </li>
             )),
             <li key={`${o.id}-saldo`} className="row">
               <span className="muted">
-                Abonado {moneyGrouped(o.paid)} · Pendiente {moneyGrouped(o.pending)}
+                Abonado {money(o.paid)} · Pendiente {money(o.pending)}
               </span>
             </li>,
             ...o.notes.map((n) => (
@@ -130,7 +130,7 @@ export default function StatementPage() {
           ])}
           <li className="row">
             <strong>Total del periodo</strong>
-            <strong>{moneyGrouped(statement.data.total)}</strong>
+            <strong>{money(statement.data.total)}</strong>
           </li>
         </ul>
       )}
@@ -148,27 +148,27 @@ export default function StatementPage() {
                   {p.voidedAt && <span className="muted">Anulado: {p.voidReason}</span>}
                 </div>
                 <div className="row-main">
-                  <strong>{p.voidedAt ? <s>{moneyGrouped(p.amount)}</s> : moneyGrouped(p.amount)}</strong>
+                  <strong>{p.voidedAt ? <s>{money(p.amount)}</s> : money(p.amount)}</strong>
                   <span className="muted">
-                    {p.order.openingBalance ? 'Pendiente del saldo inicial' : 'Pendiente de la orden'} {moneyGrouped(p.order.pending)}
+                    {p.order.openingBalance ? 'Pendiente del saldo inicial' : 'Pendiente de la orden'} {money(p.order.pending)}
                   </span>
                 </div>
               </li>
             ))}
             <li className="row">
               <span>Abonos vigentes del periodo</span>
-              <span>{moneyGrouped(statement.data.paidInPeriod)}</span>
+              <span>{money(statement.data.paidInPeriod)}</span>
             </li>
             <li className="row">
               <strong>Saldo pendiente total</strong>
-              <strong>{moneyGrouped(statement.data.balance)}</strong>
+              <strong>{money(statement.data.balance)}</strong>
             </li>
           </ul>
           {Number(statement.data.balance) > 0 && (
             <>
               <h2>Registrar abono</h2>
               <PaymentForm
-                pending={moneyGrouped(statement.data.balance)}
+                pending={money(statement.data.balance)}
                 submit={(input, onSuccess) => addPayment.mutate({ customerId: id, ...input }, { onSuccess })}
                 isPending={addPayment.isPending}
                 error={addPayment.error}

@@ -193,7 +193,7 @@ describe('OrderDetailPage: productos por pieza', () => {
   it('línea por pieza: "1 pz · 20.000 kg × $120.00" con su importe; la de kg queda como siempre', async () => {
     renderDetail({ ...baseRoutes, 'GET /orders/3': [200, orderPiece] })
     expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
-    expect(screen.getByText('$2400.00')).toBeTruthy()
+    expect(screen.getByText('$2,400.00')).toBeTruthy()
     expect(screen.getByText('2.000 kg × $180.00')).toBeTruthy()
     expect(screen.queryByText(/pz · 2\.000/)).toBeNull()
   })
