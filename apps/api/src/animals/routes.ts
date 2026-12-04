@@ -3,6 +3,7 @@ import { animalInput, arrivalInput, type Animal } from "@don-pancho/contract";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { profileOf } from "../auth/middleware.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
+import { once } from "../idempotency.js";
 import { lockProducts } from "../orders/stock.js";
 import { toProduct } from "../products/routes.js";
 
@@ -98,7 +99,7 @@ export function animalsRouter(prisma: PrismaClient): Router {
   r.post("/:id/arrivals", async (req, res) => {
     const id = parseId(req.params.id);
     const { count, note } = parse(arrivalInput, req.body);
-    const products = await prisma.$transaction(async (tx) => {
+    const products = await once(prisma, req, res, async (tx) => {
       const animal = await tx.animal.findUnique({ where: { id }, include });
       if (!animal) throw new HttpError(404, "NO_ENCONTRADO", "Animal no encontrado");
       // Se revalida aquí: el producto pudo dejar de ser por pieza después de armar el animal. Primero el candado, luego se relee.
@@ -119,9 +120,9 @@ export function animalsRouter(prisma: PrismaClient): Router {
           }),
         );
       }
-      return updated;
+      return updated.map(toProduct);
     });
-    res.json(products.map(toProduct));
+    res.json(products);
   });
 
   return r;

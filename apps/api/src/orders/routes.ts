@@ -15,6 +15,7 @@ import {
 import { Prisma, type Payment as PaymentRow, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError, parse, parseId } from "../errors.js";
 import { profileOf } from "../auth/middleware.js";
+import { once } from "../idempotency.js";
 import { lockCustomer } from "../customers/routes.js";
 import { lineTotal, totalOf, type Dec } from "./money.js";
 import { countsFor, ordersOf, paidOf, startOfTomorrow } from "./payments.js";
@@ -211,7 +212,7 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
     const input = parse(orderInput, req.body);
     const date = orderDate(input.date);
     const profile = profileOf(res);
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await once(prisma, req, res, async (tx) => {
       await assertCustomer(tx, input.customerId);
       await assertLines(tx, profile, input.items);
       await applyStock(tx, stockDelta([], input.items), input.confirmOverstock);
@@ -305,7 +306,7 @@ export function ordersRouter(prisma: PrismaClient, now: () => Date): Router {
     const amount = new Prisma.Decimal(input.amount);
     const scope = countsFor(profileOf(res));
     res.status(201).json(
-      await prisma.$transaction(async (tx) => {
+      await once(prisma, req, res, async (tx) => {
         await lockActive(tx, id, scope, { updatedAt: now() });
         const { pending } = await load(tx, id);
         if (amount.gt(pending)) {
