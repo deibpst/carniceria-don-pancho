@@ -321,6 +321,29 @@ textarea.input {
   height: auto;
   justify-self: start;
 }
+/* Pantalla angosta (mismo corte que `useIsWide`): casilla grande junto al texto y todo el renglón se puede tocar. */
+@media (max-width: 1023.98px) {
+  .field:has(> .input[type='checkbox']) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--control-height);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .field:has(> .input[type='checkbox']):active {
+    background: var(--color-skeleton);
+  }
+  .field > .input[type='checkbox'] {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+  }
+}
 @media (hover: hover) {
   .input:hover {
     border-color: var(--color-text-muted);

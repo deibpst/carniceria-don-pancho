@@ -14,6 +14,7 @@
 | P82 | En pantalla angosta, el detalle de una orden activa con saldo y el estado de cuenta con saldo tienen arriba un botón "Registrar abono" que lleva al campo "Monto"; junto al formulario se repite el pendiente. |
 | P83 | En pantalla angosta, los formularios de abono y de saldo inicial (y los filtros, P81) van en una sola columna a todo el ancho. |
 | P84 | Los montos se muestran con separador de miles en **todas** las pantallas, PC incluida (solo presentación). Los campos de captura y los mensajes de error del servidor van sin separador. |
+| P85 | En pantalla angosta, la casilla "Se cuenta por pieza" es grande, va junto al texto y todo el renglón se puede tocar. |
 
 ## Cómo funciona la protección
 
