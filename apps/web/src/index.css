@@ -163,6 +163,33 @@ html {
   scroll-padding-bottom: calc(var(--control-height) + var(--space-5));
 }
 
+/* Panel de filtros plegable (pantalla angosta). */
+.filters > summary {
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--easing),
+    background-color var(--duration-fast) var(--easing);
+}
+@media (hover: hover) {
+  .filters > summary:hover {
+    border-color: var(--color-text);
+  }
+}
+.filters > summary:active {
+  background: var(--color-skeleton);
+}
+.filters > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-text);
+  outline-offset: var(--focus-width);
+}
+.filters[open] > summary {
+  margin-bottom: var(--space-4);
+}
+
 /* ── Pantallas: navegación, listados y filas ── */
 .nav {
   display: flex;
