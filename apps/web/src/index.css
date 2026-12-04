@@ -42,6 +42,9 @@
   --color-text: rgb(0 0 0);
   --color-text-muted: rgb(82 82 82);
   --color-skeleton: rgb(229 229 229);
+
+  /* Los controles del navegador (calendario, listas, barras) siguen el tema de la app, no el del sistema. */
+  color-scheme: light;
 }
 
 [data-theme='dark'] {
@@ -51,6 +54,7 @@
   --color-text: rgb(255 255 255);
   --color-text-muted: rgb(163 163 163);
   --color-skeleton: rgb(38 38 38);
+  color-scheme: dark;
 }
 
 *,
@@ -175,7 +179,12 @@ h2 {
 a.row {
   transition: border-color var(--duration-fast) var(--easing);
 }
-a.row:hover,
+/* Todo `:hover` va dentro de `(hover: hover)`: en táctil se quedaría pegado después de tocar. */
+@media (hover: hover) {
+  a.row:hover {
+    border-color: var(--color-text);
+  }
+}
 a.row:focus-visible {
   border-color: var(--color-text);
 }
@@ -253,8 +262,10 @@ textarea.input {
   height: auto;
   justify-self: start;
 }
-.input:hover {
-  border-color: var(--color-text-muted);
+@media (hover: hover) {
+  .input:hover {
+    border-color: var(--color-text-muted);
+  }
 }
 .input:focus-visible {
   outline: var(--focus-width) solid var(--color-text);
@@ -275,7 +286,13 @@ textarea.input {
     border-color var(--duration-fast) var(--easing),
     color var(--duration-fast) var(--easing);
 }
-.button:hover,
+@media (hover: hover) {
+  .button:hover {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+}
 .button:focus-visible {
   background: var(--color-accent);
   border-color: var(--color-accent);
