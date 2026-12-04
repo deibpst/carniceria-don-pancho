@@ -60,7 +60,7 @@ export default function ProductFormPage() {
   const products = useProducts()
   const product = products.data?.find((p) => p.id === Number(id))
   const me = useMe()
-  const failed = me.isError ? me : editing && products.isError ? products : null
+  const failed = me.isLoadingError ? me : editing && products.isLoadingError ? products : null
 
   return (
     <section className="card">

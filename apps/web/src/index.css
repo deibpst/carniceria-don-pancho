@@ -42,6 +42,9 @@
   --color-text: rgb(0 0 0);
   --color-text-muted: rgb(82 82 82);
   --color-skeleton: rgb(229 229 229);
+
+  /* Los controles del navegador (calendario, listas, barras) siguen el tema de la app, no el del sistema. */
+  color-scheme: light;
 }
 
 [data-theme='dark'] {
@@ -51,6 +54,7 @@
   --color-text: rgb(255 255 255);
   --color-text-muted: rgb(163 163 163);
   --color-skeleton: rgb(38 38 38);
+  color-scheme: dark;
 }
 
 *,
@@ -127,6 +131,67 @@ h2 {
   font-weight: var(--font-weight-bold);
 }
 
+/* Barra inferior (pantalla angosta). `sticky`, no `fixed`: ocupa su lugar al final y no tapa el último contenido. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.page {
+  flex: 1;
+  align-content: start;
+}
+.topbar:empty {
+  display: none;
+}
+.dock {
+  position: sticky;
+  bottom: 0;
+}
+.tabbar {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+  background: var(--color-bg);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.tabbar .button {
+  flex: 1 1 auto;
+  padding: 0;
+  font-size: var(--font-size-sm);
+}
+/* Al enfocar un campo, el navegador no lo deja debajo de la barra. */
+html {
+  scroll-padding-bottom: calc(var(--control-height) + var(--space-5));
+}
+
+/* Panel de filtros plegable (pantalla angosta). */
+.filters > summary {
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--easing),
+    background-color var(--duration-fast) var(--easing);
+}
+@media (hover: hover) {
+  .filters > summary:hover {
+    border-color: var(--color-text);
+  }
+}
+.filters > summary:active {
+  background: var(--color-skeleton);
+}
+.filters > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-text);
+  outline-offset: var(--focus-width);
+}
+.filters[open] > summary {
+  margin-bottom: var(--space-4);
+}
+
 /* ── Pantallas: navegación, listados y filas ── */
 .nav {
   display: flex;
@@ -175,7 +240,12 @@ h2 {
 a.row {
   transition: border-color var(--duration-fast) var(--easing);
 }
-a.row:hover,
+/* Todo `:hover` va dentro de `(hover: hover)`: en táctil se quedaría pegado después de tocar. */
+@media (hover: hover) {
+  a.row:hover {
+    border-color: var(--color-text);
+  }
+}
 a.row:focus-visible {
   border-color: var(--color-text);
 }
@@ -235,6 +305,8 @@ a.button {
 }
 .input {
   width: 100%;
+  /* 16 px: con menos, Safari en iPhone hace zoom al enfocar el campo. */
+  font-size: var(--font-size-base);
   background: var(--color-bg);
   color: var(--color-text);
   border: var(--border-width) solid var(--color-border);
@@ -251,8 +323,33 @@ textarea.input {
   height: auto;
   justify-self: start;
 }
-.input:hover {
-  border-color: var(--color-text-muted);
+/* Pantalla angosta (mismo corte que `useIsWide`): casilla grande junto al texto y todo el renglón se puede tocar. */
+@media (max-width: 1023.98px) {
+  .field:has(> .input[type='checkbox']) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--control-height);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .field:has(> .input[type='checkbox']):active {
+    background: var(--color-skeleton);
+  }
+  .field > .input[type='checkbox'] {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+  }
+}
+@media (hover: hover) {
+  .input:hover {
+    border-color: var(--color-text-muted);
+  }
 }
 .input:focus-visible {
   outline: var(--focus-width) solid var(--color-text);
@@ -273,7 +370,13 @@ textarea.input {
     border-color var(--duration-fast) var(--easing),
     color var(--duration-fast) var(--easing);
 }
-.button:hover,
+@media (hover: hover) {
+  .button:hover {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+}
 .button:focus-visible {
   background: var(--color-accent);
   border-color: var(--color-accent);
@@ -316,12 +419,19 @@ textarea.input {
   pointer-events: none;
 }
 
-.update-banner {
+.update-banner,
+.stale-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
+}
+.update-banner {
   border-bottom: var(--border-width) solid var(--color-border);
+}
+.stale-banner {
+  font-size: var(--font-size-sm);
+  border-top: var(--border-width) solid var(--color-border);
 }

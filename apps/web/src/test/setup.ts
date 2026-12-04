@@ -1,6 +1,6 @@
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
-import { mode, token } from '../auth/session'
+import { token } from '../auth/session'
 
 // jsdom no trae matchMedia: por defecto "no coincide" (pantalla angosta, tema claro).
 window.matchMedia ??= (query: string) =>
@@ -12,5 +12,4 @@ afterEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   token.set(null)
-  mode.set(null)
 })

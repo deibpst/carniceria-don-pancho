@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { moneyGrouped, periodLabel, statementFileName, whatsappUrl } from './statement'
+import { money } from './labels'
+import { periodLabel, statementFileName, whatsappUrl } from './statement'
 
-describe('moneyGrouped', () => {
+describe('money', () => {
   it.each([
     ['0.00', '$0.00'],
     ['999.99', '$999.99'],
@@ -9,7 +10,9 @@ describe('moneyGrouped', () => {
     ['1234.50', '$1,234.50'],
     ['12345678.90', '$12,345,678.90'],
     ['7', '$7'],
-  ])('%s → %s (solo agrupa dígitos, no recalcula)', (input, out) => expect(moneyGrouped(input)).toBe(out))
+    ['-123.00', '$-123.00'],
+    ['-1234.00', '$-1,234.00'],
+  ])('%s → %s (solo agrupa dígitos, no recalcula)', (input, out) => expect(money(input)).toBe(out))
 })
 
 describe('periodLabel (`to` es exclusivo: se muestra el día anterior, en CDMX)', () => {

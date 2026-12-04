@@ -1,12 +1,6 @@
 import { phone, type Period, type Statement, type StatementPayment } from '@don-pancho/contract'
 import { todayYmd } from './dates'
 
-/** Monto del servidor con separador de miles. Solo agrupa dígitos del string: no convierte a number ni redondea (P8). */
-export const moneyGrouped = (decimal: string) => {
-  const [int, frac] = decimal.split('.')
-  return `$${int.replace(/\B(?=(\d{3})+$)/g, ',')}${frac === undefined ? '' : `.${frac}`}`
-}
-
 const dayFmt = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium' })
 /** Día de calendario en CDMX, p. ej. "19 nov 2026". */
 export const formatDay = (iso: string) => dayFmt.format(new Date(iso))

@@ -12,6 +12,7 @@ import {
 import { Prisma, type Product as Row, type PrismaClient } from "../generated/prisma/client.js";
 import { profileOf } from "../auth/middleware.js";
 import { HttpError, orNotFound, parse, parseId } from "../errors.js";
+import { once } from "../idempotency.js";
 import { lockProducts } from "../orders/stock.js";
 
 type Tx = Prisma.TransactionClient;
@@ -118,33 +119,35 @@ export function productsRouter(prisma: PrismaClient): Router {
     if (deltaPieces !== undefined && Math.abs(deltaPieces) > INT4_MAX) throw new HttpError(400, "VALIDACION", "El cambio en piezas es demasiado grande");
     await assertOwn(prisma, id, profileOf(res));
     res.json(
-      toProduct(
-        await prisma.$transaction(async (tx) => {
-          await lockProducts(tx, [id]);
-          const cur = await tx.product.findUnique({ where: { id } });
-          if (!cur) throw new HttpError(404, "NO_ENCONTRADO", "No encontrado");
-          if (deltaPieces !== undefined) {
-            if (!cur.countsPieces) throw new HttpError(400, "VALIDACION", "El producto se cuenta por kg: ajusta en kg");
-            const next = cur.stockPieces + deltaPieces;
-            if (next > INT4_MAX || next < -INT4_MAX - 1) throw new HttpError(400, "VALIDACION", "El ajuste deja las piezas fuera del rango permitido");
-            return tx.product.update({
+      await once(prisma, req, res, async (tx) => {
+        await lockProducts(tx, [id]);
+        const cur = await tx.product.findUnique({ where: { id } });
+        if (!cur) throw new HttpError(404, "NO_ENCONTRADO", "No encontrado");
+        if (deltaPieces !== undefined) {
+          if (!cur.countsPieces) throw new HttpError(400, "VALIDACION", "El producto se cuenta por kg: ajusta en kg");
+          const next = cur.stockPieces + deltaPieces;
+          if (next > INT4_MAX || next < -INT4_MAX - 1) throw new HttpError(400, "VALIDACION", "El ajuste deja las piezas fuera del rango permitido");
+          return toProduct(
+            await tx.product.update({
               where: { id },
               data: {
                 stockPieces: { increment: deltaPieces },
                 stockMovements: { create: { deltaKg: 0, deltaPieces, reason: "AJUSTE_MANUAL", note } },
               },
-            });
-          }
-          if (cur.countsPieces) assertTowardZero(cur.stockKg, new Prisma.Decimal(deltaKg!));
-          return tx.product.update({
+            }),
+          );
+        }
+        if (cur.countsPieces) assertTowardZero(cur.stockKg, new Prisma.Decimal(deltaKg!));
+        return toProduct(
+          await tx.product.update({
             where: { id },
             data: {
               stockKg: { increment: deltaKg! },
               stockMovements: { create: { deltaKg: deltaKg!, reason: "AJUSTE_MANUAL", note } },
             },
-          });
-        }),
-      ),
+          }),
+        );
+      }),
     );
   });
 

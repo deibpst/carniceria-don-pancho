@@ -4,25 +4,22 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAddCustomerPayment, useStatement } from '../api/statement'
 import LoadError from '../components/LoadError'
-import PaymentForm from '../components/PaymentForm'
+import PaymentForm, { PaymentJumpButton } from '../components/PaymentForm'
 import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
 import { BUSINESS } from '../lib/business'
 import { formatDateTime } from '../lib/dates'
-import { periodLabelText, qtyLabel } from '../lib/labels'
-import { formatDay, moneyGrouped, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
+import { money, periodLabelText, qtyLabel } from '../lib/labels'
+import { formatDay, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
-import { useCanEdit } from '../mode'
+import { useIsWide } from '../lib/useIsWide'
 import OpeningBalanceSection from './OpeningBalanceSection'
 
-/**
- * Lectura (también en Móvil): vista previa y Descargar PDF (también en Móvil, pedido del cliente 2026-11-27).
- * WhatsApp y registrar abono solo en PC (P5).
- */
+/** Vista previa, Descargar PDF, WhatsApp, abono general y saldo inicial. */
 export default function StatementPage() {
   const id = Number(useParams().id)
-  const canEdit = useCanEdit()
+  const wide = useIsWide()
   const [period, setPeriod] = useState<Period>('month')
   const statement = useStatement(id, period)
   const addPayment = useAddCustomerPayment()
@@ -36,6 +33,7 @@ export default function StatementPage() {
         <Link className="button button-ghost" to="/clientes">
           Volver a clientes
         </Link>
+        {!wide && Number(statement.data?.balance) > 0 && <PaymentJumpButton />}
         <SelectField label="Periodo" value={period} onChange={(e) => setPeriod(periodSchema.parse(e.target.value))}>
           {Object.entries(periodLabelText).map(([value, label]) => (
             <option key={value} value={value}>
@@ -48,7 +46,7 @@ export default function StatementPage() {
             {download.isPending ? 'Generando PDF…' : 'Descargar PDF'}
           </button>
         )}
-        {canEdit && statement.data && (
+        {statement.data && (
           <>
             {whatsapp ? (
               <a className="button button-ghost" href={whatsapp} target="_blank" rel="noopener noreferrer">
@@ -74,7 +72,7 @@ export default function StatementPage() {
       )}
       {statement.isPending ? (
         <ListSkeleton rows={4} />
-      ) : statement.isError ? (
+      ) : statement.isLoadingError ? (
         <LoadError error={statement.error} retry={() => void statement.refetch()} />
       ) : (
         <ul className="list">
@@ -92,7 +90,7 @@ export default function StatementPage() {
           </li>
           <li className="row">
             <strong>Saldo anterior</strong>
-            <strong>{moneyGrouped(statement.data.previousBalance)}</strong>
+            <strong>{money(statement.data.previousBalance)}</strong>
           </li>
           {statement.data.orders.length === 0 && <li className="muted">Sin órdenes en este periodo.</li>}
           {statement.data.orders.flatMap((o) => [
@@ -103,22 +101,22 @@ export default function StatementPage() {
                   Orden #{o.id} · {formatDay(o.createdAt)}
                 </span>
               </div>
-              <strong>{moneyGrouped(o.total)}</strong>
+              <strong>{money(o.total)}</strong>
             </li>,
             ...o.items.map((l) => (
               <li key={`${o.id}-${l.id}`} className="row">
                 <div className="row-main">
                   <span>{l.productName}</span>
                   <span className="muted">
-                    {qtyLabel(l)} × {moneyGrouped(l.unitPrice)}
+                    {qtyLabel(l)} × {money(l.unitPrice)}
                   </span>
                 </div>
-                <span>{moneyGrouped(l.lineTotal)}</span>
+                <span>{money(l.lineTotal)}</span>
               </li>
             )),
             <li key={`${o.id}-saldo`} className="row">
               <span className="muted">
-                Abonado {moneyGrouped(o.paid)} · Pendiente {moneyGrouped(o.pending)}
+                Abonado {money(o.paid)} · Pendiente {money(o.pending)}
               </span>
             </li>,
             ...o.notes.map((n) => (
@@ -132,11 +130,11 @@ export default function StatementPage() {
           ])}
           <li className="row">
             <strong>Total del periodo</strong>
-            <strong>{moneyGrouped(statement.data.total)}</strong>
+            <strong>{money(statement.data.total)}</strong>
           </li>
         </ul>
       )}
-      {statement.isSuccess && (
+      {statement.data && (
         <>
           <h2>Abonos del periodo</h2>
           <ul className="list">
@@ -150,26 +148,27 @@ export default function StatementPage() {
                   {p.voidedAt && <span className="muted">Anulado: {p.voidReason}</span>}
                 </div>
                 <div className="row-main">
-                  <strong>{p.voidedAt ? <s>{moneyGrouped(p.amount)}</s> : moneyGrouped(p.amount)}</strong>
+                  <strong>{p.voidedAt ? <s>{money(p.amount)}</s> : money(p.amount)}</strong>
                   <span className="muted">
-                    {p.order.openingBalance ? 'Pendiente del saldo inicial' : 'Pendiente de la orden'} {moneyGrouped(p.order.pending)}
+                    {p.order.openingBalance ? 'Pendiente del saldo inicial' : 'Pendiente de la orden'} {money(p.order.pending)}
                   </span>
                 </div>
               </li>
             ))}
             <li className="row">
               <span>Abonos vigentes del periodo</span>
-              <span>{moneyGrouped(statement.data.paidInPeriod)}</span>
+              <span>{money(statement.data.paidInPeriod)}</span>
             </li>
             <li className="row">
               <strong>Saldo pendiente total</strong>
-              <strong>{moneyGrouped(statement.data.balance)}</strong>
+              <strong>{money(statement.data.balance)}</strong>
             </li>
           </ul>
-          {canEdit && Number(statement.data.balance) > 0 && (
+          {Number(statement.data.balance) > 0 && (
             <>
               <h2>Registrar abono</h2>
               <PaymentForm
+                pending={money(statement.data.balance)}
                 submit={(input, onSuccess) => addPayment.mutate({ customerId: id, ...input }, { onSuccess })}
                 isPending={addPayment.isPending}
                 error={addPayment.error}
@@ -181,7 +180,7 @@ export default function StatementPage() {
               />
             </>
           )}
-          <OpeningBalanceSection customerId={id} opening={statement.data.openingBalance} canEdit={canEdit} />
+          <OpeningBalanceSection customerId={id} opening={statement.data.openingBalance} />
         </>
       )}
     </section>

@@ -41,7 +41,13 @@ function AnimalForm({ initial, pieceProducts }: { initial?: Animal; pieceProduct
       {rows.map((row, i) => (
         <fieldset key={i} className="line">
           <legend>Pieza {i + 1}</legend>
-          <SelectField label="Producto" required value={row.productId} onChange={(e) => setRow(i, { productId: e.target.value })}>
+          <SelectField
+            label="Producto"
+            required
+            value={row.productId}
+            full={pieceProducts.find((p) => String(p.id) === row.productId)?.name}
+            onChange={(e) => setRow(i, { productId: e.target.value })}
+          >
             <option value="">Elige un producto</option>
             {/* Un producto no se repite dentro del animal: los ya elegidos en otras filas no se ofrecen. */}
             {pieceProducts
@@ -92,7 +98,7 @@ export default function AnimalFormPage() {
   const animals = useAnimals()
   const animal = animals.data?.find((a) => a.id === Number(id))
   const queries = editing ? [products, animals] : [products]
-  const failed = queries.find((q) => q.isError)
+  const failed = queries.find((q) => q.isLoadingError)
   const loading = queries.some((q) => q.isPending) && !failed
   const pieceProducts = (products.data ?? []).filter((p) => p.countsPieces)
 

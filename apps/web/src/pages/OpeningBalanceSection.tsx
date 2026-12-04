@@ -4,18 +4,21 @@ import Field from '../components/Field'
 import FormError from '../components/FormError'
 import PaymentList from '../components/PaymentList'
 import { dayStartIso, todayYmd } from '../lib/dates'
-import { formatDay, moneyGrouped } from '../lib/statement'
+import { money } from '../lib/labels'
+import { formatDay } from '../lib/statement'
+import { useIsWide } from '../lib/useIsWide'
 
 /** Capturar o sobrescribir el saldo inicial. Campos no controlados: `key` en el llamador los rellena tras guardar. */
 function OpeningBalanceForm({ customerId, current }: { customerId: number; current: OpeningBalance | null }) {
   const save = useSaveOpeningBalance()
+  const wide = useIsWide()
   // oxlint-disable-next-line react/purity -- leer el reloj en cada render es lo que se quiere aquí
   const today = todayYmd(new Date())
 
   return (
     <>
       <form
-        className="toolbar"
+        className={wide ? 'toolbar' : 'form'}
         onSubmit={(e) => {
           e.preventDefault()
           const f = new FormData(e.currentTarget)
@@ -33,9 +36,8 @@ function OpeningBalanceForm({ customerId, current }: { customerId: number; curre
   )
 }
 
-/** Saldo inicial del cliente (compartido entre perfiles): monto, fecha y sus abonos. Capturar y anular solo con `canEdit`. */
-export default function OpeningBalanceSection({ customerId, opening, canEdit }: { customerId: number; opening: OpeningBalance | null; canEdit: boolean }) {
-  if (!opening && !canEdit) return null
+/** Saldo inicial del cliente (compartido entre perfiles): monto, fecha y sus abonos. */
+export default function OpeningBalanceSection({ customerId, opening }: { customerId: number; opening: OpeningBalance | null }) {
   return (
     <>
       <h2>Saldo inicial</h2>
@@ -43,19 +45,19 @@ export default function OpeningBalanceSection({ customerId, opening, canEdit }: 
         <>
           <div className="row">
             <div className="row-main">
-              <strong>{moneyGrouped(opening.amount)}</strong>
+              <strong>{money(opening.amount)}</strong>
               <span className="muted">{formatDay(opening.date)}</span>
             </div>
             <span className="muted">
-              Abonado {moneyGrouped(opening.paid)} · Pendiente {moneyGrouped(opening.pending)}
+              Abonado {money(opening.paid)} · Pendiente {money(opening.pending)}
             </span>
           </div>
-          <PaymentList orderId={opening.orderId} payments={opening.payments} editable={canEdit} />
+          <PaymentList orderId={opening.orderId} payments={opening.payments} editable />
         </>
       ) : (
         <p className="muted">Sin saldo inicial.</p>
       )}
-      {canEdit && <OpeningBalanceForm key={opening ? `${opening.amount} ${opening.date}` : 'nuevo'} customerId={customerId} current={opening} />}
+      <OpeningBalanceForm key={opening ? `${opening.amount} ${opening.date}` : 'nuevo'} customerId={customerId} current={opening} />
     </>
   )
 }

@@ -8,6 +8,9 @@ import App from './App'
 import UpdatePrompt from './components/UpdatePrompt'
 import './index.css'
 
+// Safari en iPhone solo aplica `:active` al tocar si existe un escucha de `touchstart`.
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

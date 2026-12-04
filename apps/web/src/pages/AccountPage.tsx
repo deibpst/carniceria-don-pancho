@@ -3,11 +3,14 @@ import { useUpdateAccount } from '../api/auth'
 import { ApiRequestError } from '../api/client'
 import Field from '../components/Field'
 import FormError from '../components/FormError'
+import SessionControls from '../components/SessionControls'
+import { useIsWide } from '../lib/useIsWide'
 
-/** `/cuenta`: cambia usuario y/o contraseña. Contraseña actual incorrecta se muestra en su campo y no cierra sesión (P40). */
+/** `/cuenta`: cambia usuario y/o contraseña; en pantalla angosta, además tema y cerrar sesión. Contraseña actual incorrecta se muestra en su campo y no cierra sesión (P40). */
 export default function AccountPage() {
   const update = useUpdateAccount()
   const [saved, setSaved] = useState(false)
+  const wide = useIsWide()
   const wrongPassword =
     update.error instanceof ApiRequestError && update.error.body.code === 'CONTRASENA_INCORRECTA' ? update.error.message : undefined
 
@@ -54,6 +57,11 @@ export default function AccountPage() {
           {update.isPending ? 'Guardando…' : 'Guardar cambios'}
         </button>
       </form>
+      {!wide && (
+        <div className="row-actions">
+          <SessionControls />
+        </div>
+      )}
     </section>
   )
 }

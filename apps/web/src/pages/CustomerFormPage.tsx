@@ -57,7 +57,7 @@ export default function CustomerFormPage() {
         <CustomerForm />
       ) : customers.isPending ? (
         <FormSkeleton />
-      ) : customers.isError ? (
+      ) : customers.isLoadingError ? (
         <LoadError error={customers.error} retry={() => void customers.refetch()} />
       ) : customer ? (
         <CustomerForm initial={customer} />

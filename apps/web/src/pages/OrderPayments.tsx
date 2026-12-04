@@ -2,14 +2,15 @@ import type { Order } from '@don-pancho/contract'
 import { useAddPayment } from '../api/orders'
 import PaymentForm from '../components/PaymentForm'
 import PaymentList from '../components/PaymentList'
+import { money } from '../lib/labels'
 
 /**
  * Abonos de una orden. La lista se ve siempre (anulados tachados con su motivo); registrar y anular
- * solo con `canEdit` y orden ACTIVA. Los montos son los del servidor: aquí no se calcula dinero.
+ * solo en órdenes ACTIVA. Los montos son los del servidor: aquí no se calcula dinero.
  */
-export default function OrderPayments({ order, canEdit }: { order: Order; canEdit: boolean }) {
+export default function OrderPayments({ order }: { order: Order }) {
   const add = useAddPayment()
-  const editable = canEdit && order.status === 'ACTIVA'
+  const editable = order.status === 'ACTIVA'
 
   return (
     <>
@@ -17,6 +18,7 @@ export default function OrderPayments({ order, canEdit }: { order: Order; canEdi
       <PaymentList orderId={order.id} payments={order.payments} editable={editable} />
       {editable && Number(order.pending) > 0 && (
         <PaymentForm
+          pending={money(order.pending)}
           submit={(input, onSuccess) => add.mutate({ id: order.id, ...input }, { onSuccess })}
           isPending={add.isPending}
           error={add.error}

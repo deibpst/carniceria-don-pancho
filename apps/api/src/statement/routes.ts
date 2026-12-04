@@ -7,6 +7,7 @@ import { lockCustomer, toCustomer } from "../customers/routes.js";
 import { orderInclude, toOrder, toPayment } from "../orders/routes.js";
 import { orderTotal } from "../orders/money.js";
 import { allocate, countedBefore, countsFor, ordersOf, paidOf, pendingByCustomer, startOfTomorrow } from "../orders/payments.js";
+import { once } from "../idempotency.js";
 import { rangeFor } from "./range.js";
 
 const toOpening = (o: Order): OpeningBalance => ({
@@ -72,7 +73,7 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
     if (new Date(input.paidAt) >= startOfTomorrow(now())) throw new HttpError(400, "VALIDACION", "La fecha del abono no puede ser futura");
     const amount = new Prisma.Decimal(input.amount);
     const profile = profileOf(res);
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await once(prisma, req, res, async (tx) => {
       if (!(await tx.customer.findFirst({ where: { id, deletedAt: null }, select: { id: true } }))) {
         throw new HttpError(404, "NO_ENCONTRADO", "Cliente no encontrado");
       }
@@ -99,9 +100,9 @@ export function statementRouter(prisma: PrismaClient, now: () => Date): Router {
       for (const part of parts) {
         payments.push(await tx.payment.create({ data: { orderId: part.orderId, amount: part.amount, paidAt: new Date(input.paidAt), note: input.note || null } }));
       }
-      return payments;
+      return { payments: payments.map(toPayment) };
     });
-    res.status(201).json({ payments: created.map(toPayment) });
+    res.status(201).json(created);
   });
 
   // Saldo inicial: crea o sobrescribe la fila única del cliente. El candado del cliente evita que dos guardados creen dos.

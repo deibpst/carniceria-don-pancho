@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useCustomers } from '../api/customers'
 import { stockShortages, useCreateOrder, useOrder, useUpdateOrder } from '../api/orders'
 import { useFetchLastPrice, useProducts } from '../api/products'
+import { newSubmitKey, wasAlreadySaved } from '../api/submitKey'
 import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
 import SelectField from '../components/SelectField'
@@ -120,8 +121,16 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
       navigate(`/ordenes/${o.id}`)
     }
     const callbacks = { onSuccess: done, onSettled: () => void (sending.current = false) }
-    if (orderId) update.mutate({ id: orderId, ...input }, callbacks)
-    else create.mutate(input, callbacks)
+    if (orderId) {
+      update.mutate({ id: orderId, ...input }, callbacks)
+      return
+    }
+    const key = form.key ?? newSubmitKey()
+    setForm((f) => ({ ...f, key })) // sin `edit`: guardar la llave no es un cambio del usuario
+    create.mutate(
+      { ...input, key },
+      { ...callbacks, onError: (e) => void (wasAlreadySaved(e) && setForm((f) => ({ ...f, key: undefined }))) },
+    )
   }
 
   const shortages = stockShortages(mutation.error)
@@ -138,7 +147,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
         send(false)
       }}
     >
-      <SelectField label="Cliente" required value={form.customerId} onChange={(e) => edit((f) => ({ ...f, customerId: e.target.value }))}>
+      <SelectField
+        label="Cliente"
+        required
+        value={form.customerId}
+        full={customerOptions.find((c) => String(c.id) === form.customerId)?.name}
+        onChange={(e) => edit((f) => ({ ...f, customerId: e.target.value }))}
+      >
         <option value="">Elige un cliente</option>
         {customerOptions.map((c) => (
           <option key={c.id} value={c.id}>
@@ -170,7 +185,13 @@ function OrderForm({ initial, orderId, fallbackCustomer }: Props) {
       {form.items.map((line, i) => (
         <fieldset key={i} className="line">
           <legend>Línea {i + 1}</legend>
-          <SelectField label="Producto" required value={line.productId} onChange={(e) => void pickProduct(i, e.target.value)}>
+          <SelectField
+            label="Producto"
+            required
+            value={line.productId}
+            full={products.data?.find((p) => String(p.id) === line.productId)?.name}
+            onChange={(e) => void pickProduct(i, e.target.value)}
+          >
             <option value="">Elige un producto</option>
             {products.data?.map((p) => (
               <option key={p.id} value={p.id}>
@@ -256,7 +277,7 @@ export default function OrderFormPage() {
   const products = useProducts()
   const order = useOrder(orderId)
   const queries = orderId === undefined ? [customers, products] : [customers, products, order]
-  const failed = queries.find((q) => q.isError)
+  const failed = queries.find((q) => q.isLoadingError)
   const loading = queries.some((q) => q.isPending) && !failed
 
   return (

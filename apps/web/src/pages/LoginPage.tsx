@@ -76,7 +76,7 @@ export default function LoginPage() {
         <h1>Carnicería Don Pancho</h1>
         {status.isPending ? (
           <LoginSkeleton />
-        ) : status.isError ? (
+        ) : status.isLoadingError ? (
           <div className="form">
             <p role="alert" className="error">
               {errorMessage(status.error)}

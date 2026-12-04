@@ -1,17 +1,16 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { mode, token } from '../auth/session'
+import { token } from '../auth/session'
 import { dayStartIso, todayYmd } from '../lib/dates'
 import { downloadStatementPdf } from '../lib/statementPdf'
 import { baseRoutes, paymentA, statementA, statementPiece } from '../test/fixtures'
-import { editControls, renderApp, stubApi } from '../test/utils'
+import { renderApp, stubApi } from '../test/utils'
 
 vi.mock('../lib/statementPdf', () => ({ downloadStatementPdf: vi.fn() }))
 
 beforeEach(() => token.set('t'))
 afterEach(() => {
-  mode.set(null)
   vi.mocked(downloadStatementPdf).mockReset()
 })
 
@@ -19,7 +18,6 @@ const route = '/clientes/1/estado-de-cuenta'
 
 describe('estado de cuenta', () => {
   it('pide el periodo elegido a la API y muestra los montos tal cual (con miles)', async () => {
-    mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, total: '12345.60' }] })
     renderApp(<App />, route)
     expect(await screen.findAllByText('$12,345.60')).not.toHaveLength(0)
@@ -29,7 +27,6 @@ describe('estado de cuenta', () => {
   })
 
   it('por orden muestra abonado y pendiente; después los abonos del periodo con su orden y al final el saldo total', async () => {
-    mode.set('pc')
     const s = {
       ...statementA,
       orders: [{ ...statementA.orders[0], paid: '1000.00', pending: '2345.60' }],
@@ -55,7 +52,6 @@ describe('estado de cuenta', () => {
   })
 
   it('sin abonos en el periodo lo dice y aun así muestra el saldo total', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, payments: [], balance: '500.00' }] })
     renderApp(<App />, route)
     expect(await screen.findByText('Sin abonos en este periodo.')).toBeTruthy()
@@ -63,7 +59,6 @@ describe('estado de cuenta', () => {
   })
 
   it('WhatsApp abre wa.me/52+teléfono en pestaña nueva', async () => {
-    mode.set('pc')
     stubApi(baseRoutes)
     renderApp(<App />, route)
     const link = await screen.findByRole('link', { name: 'Enviar por WhatsApp' })
@@ -73,7 +68,6 @@ describe('estado de cuenta', () => {
   })
 
   it('Descargar PDF genera con el estado de cuenta y el periodo elegido', async () => {
-    mode.set('pc')
     stubApi(baseRoutes)
     renderApp(<App />, route)
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
@@ -81,7 +75,6 @@ describe('estado de cuenta', () => {
   })
 
   it('si falla el PDF muestra el error', async () => {
-    mode.set('pc')
     vi.mocked(downloadStatementPdf).mockRejectedValue(new Error('fuente'))
     stubApi(baseRoutes)
     renderApp(<App />, route)
@@ -90,7 +83,6 @@ describe('estado de cuenta', () => {
   })
 
   it('línea por pieza: "1 pz · 20.000 kg × $120.00"; la línea en kg de la misma orden no lleva piezas', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, statementPiece] })
     renderApp(<App />, route)
     expect(await screen.findByText('1 pz · 20.000 kg × $120.00')).toBeTruthy()
@@ -98,29 +90,7 @@ describe('estado de cuenta', () => {
     expect(screen.getByText('2.000 kg × $180.00')).toBeTruthy()
   })
 
-  it('en Móvil se ve la vista previa, el selector y Descargar PDF, sin WhatsApp ni formulario de abono', async () => {
-    mode.set('movil')
-    stubApi(baseRoutes)
-    const { container } = renderApp(<App />, route)
-    expect(await screen.findAllByText('Fiesta')).not.toHaveLength(0)
-    expect(screen.getByLabelText('Periodo')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeTruthy()
-    expect(screen.queryByText(/WhatsApp/)).toBeNull()
-    expect(screen.queryByLabelText('Monto')).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Registrar abono' })).toBeNull()
-    expect(editControls(container)).toHaveLength(0)
-  })
-
-  it('en Móvil Descargar PDF genera el estado de cuenta', async () => {
-    mode.set('movil')
-    stubApi(baseRoutes)
-    renderApp(<App />, route)
-    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
-    await waitFor(() => expect(downloadStatementPdf).toHaveBeenCalledWith(statementA, 'month'))
-  })
-
   it('muestra el saldo anterior, los abonos vigentes del periodo y al final el saldo total', async () => {
-    mode.set('pc')
     stubApi({
       ...baseRoutes,
       'GET /customers/1/statement': [200, { ...statementA, previousBalance: '1500.00', paidInPeriod: '100.00', balance: '1760.00' }],
@@ -142,7 +112,6 @@ describe('estado de cuenta', () => {
       fetchMock.mock.calls.filter(([u, i]) => u === '/api/customers/1/payments' && (i as RequestInit | undefined)?.method === 'POST')
 
     it('registra un abono para el cliente: manda monto, fecha (inicio del día CDMX) y nota, y limpia el formulario', async () => {
-      mode.set('pc')
       const today = todayYmd(new Date())
       const fetchMock = stubApi({ ...baseRoutes, 'POST /customers/1/payments': [201, { payments: [paymentA] }] })
       renderApp(<App />, route)
@@ -163,7 +132,6 @@ describe('estado de cuenta', () => {
     })
 
     it('tras registrar refresca el estado de cuenta', async () => {
-      mode.set('pc')
       const fetchMock = stubApi({ ...baseRoutes, 'POST /customers/1/payments': [201, { payments: [paymentA] }] })
       renderApp(<App />, route)
       await screen.findByLabelText('Monto')
@@ -175,7 +143,6 @@ describe('estado de cuenta', () => {
     })
 
     it('abono mayor al saldo: muestra el aviso del servidor y conserva lo escrito', async () => {
-      mode.set('pc')
       const message = 'El abono ($999.00) es mayor al saldo pendiente del cliente ($260.00)'
       stubApi({
         ...baseRoutes,
@@ -190,7 +157,6 @@ describe('estado de cuenta', () => {
     })
 
     it('sin saldo pendiente no hay formulario', async () => {
-      mode.set('pc')
       stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, balance: '0.00' }] })
       renderApp(<App />, route)
       await screen.findByText('Saldo pendiente total')
@@ -199,10 +165,60 @@ describe('estado de cuenta', () => {
   })
 
   it('cliente inexistente: error de la API con reintento, sin botones de exportación', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /customers/1/statement': [404, { code: 'NO_ENCONTRADO', message: 'Cliente no encontrado' }] })
     renderApp(<App />, route)
     expect((await screen.findByRole('alert')).textContent).toBe('Cliente no encontrado')
     expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull()
+  })
+})
+
+describe('estado de cuenta: ir a registrar abono', () => {
+  const jump = { name: 'Ir a registrar abono' }
+  const narrow = window.matchMedia
+  afterEach(() => void (window.matchMedia = narrow))
+  const open = (balance: string) => {
+    stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, balance }] })
+    renderApp(<App />, route)
+  }
+
+  it('en pantalla angosta hay un botón arriba que lleva a "Monto", con el saldo del cliente junto al formulario', async () => {
+    open('12345.60')
+    const button = await screen.findByRole('button', jump)
+    expect(button.compareDocumentPosition(screen.getByRole('heading', { name: 'Abonos del periodo' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    fireEvent.click(button)
+    expect(document.activeElement).toBe(screen.getByLabelText('Monto'))
+    expect(screen.getByLabelText('Monto').closest('form')!.previousElementSibling?.textContent).toBe('Pendiente $12,345.60')
+  })
+
+  it('sin saldo no se ofrece', async () => {
+    open('0.00')
+    await screen.findByText('Saldo pendiente total')
+    expect(screen.queryByRole('button', jump)).toBeNull()
+  })
+
+  it('en la PC no se agrega', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    open('260.00')
+    await screen.findByLabelText('Monto')
+    expect(screen.queryByRole('button', jump)).toBeNull()
+  })
+})
+
+describe('estado de cuenta: formularios de abono y saldo inicial', () => {
+  const narrow = window.matchMedia
+  afterEach(() => void (window.matchMedia = narrow))
+  const forms = async () => {
+    stubApi(baseRoutes)
+    renderApp(<App />, route)
+    return [await screen.findByLabelText('Monto'), screen.getByLabelText('Monto del saldo inicial')].map((i) => i.closest('form')!.className)
+  }
+
+  it('en pantalla angosta van en una sola columna', async () => {
+    expect(await forms()).toEqual(['form', 'form'])
+  })
+
+  it('en la PC siguen en renglón', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    expect(await forms()).toEqual(['toolbar', 'toolbar'])
   })
 })

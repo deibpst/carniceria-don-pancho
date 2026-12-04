@@ -181,3 +181,15 @@ model AnimalPiece {
 
   @@id([animalId, productId])
 }
+
+// Envío ya aplicado (cabecera Idempotency-Key): un reintento devuelve `response` sin volver a escribir.
+// shortcut: no se purga; limpiar por `createdAt` si la tabla llega a pesar.
+model Submission {
+  profile     Profile
+  key         String
+  requestHash String // sha256 de método, ruta y cuerpo: la misma llave con otros datos se rechaza
+  response    Json? // null solo dentro de la transacción que crea la fila
+  createdAt   DateTime @default(now())
+
+  @@id([profile, key])
+}

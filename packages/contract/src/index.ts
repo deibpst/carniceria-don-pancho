@@ -47,6 +47,7 @@ export const errorCode = z.enum([
   "MODO_CON_STOCK", // 409 (cambiar countsPieces con stock de la unidad actual ≠ 0)
   "PRODUCTO_EN_ANIMAL", // 409 (apagar countsPieces de un producto que es pieza de un animal)
   "SALDO_EN_OTRO_PERFIL", // 409 (borrar un cliente que debe en órdenes del otro perfil)
+  "ENVIO_REPETIDO", // 409 (llave de envío ya usada con otros datos: el envío anterior sí se guardó)
   "INTERNO", // 500 (error inesperado; sin detalles)
 ]);
 export const apiError = z.object({ code: errorCode, message: z.string(), details: z.unknown().optional() });
@@ -55,6 +56,12 @@ export const stockShortage = z.object({
   productId: id, unit: z.enum(["kg", "pieza"]), requested: decimalString, available: decimalString,
 });
 export const stockError = apiError.extend({ code: z.literal("STOCK_INSUFICIENTE"), details: z.array(stockShortage) });
+
+/**
+ * Cabecera `Idempotency-Key` (opcional) de las escrituras que suman: crear orden, abonos, llegada y ajuste de stock.
+ * Repetir la misma llave devuelve el primer resultado sin volver a aplicarlo.
+ */
+export const idempotencyKey = z.string().regex(/^[A-Za-z0-9-]{16,64}$/, "Llave de envío inválida");
 
 // ── Auth ────────────────────────────────────────────────────────────────────
 // P19: largo mínimo 4 (solo al crear/cambiar; el login no revalida).

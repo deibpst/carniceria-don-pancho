@@ -6,7 +6,8 @@ import regularUrl from '../assets/fonts/GeistMono-Regular.ttf?url'
 import logoUrl from '../assets/logo-pdf.png?url'
 import { BUSINESS } from './business'
 import { formatDateTime } from './dates'
-import { formatDay, moneyGrouped, paymentTarget, periodLabel, statementFileName } from './statement'
+import { money } from './labels'
+import { formatDay, paymentTarget, periodLabel, statementFileName } from './statement'
 
 const FONT = 'GeistMono'
 const HEADER_FILL = '#eeeeee'
@@ -37,15 +38,15 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
               cell(i.productName),
               cell(i.pieces === null ? '' : `${i.pieces} pz`, { alignment: 'right' }), // vacía en líneas por kg
               cell(i.kg, { alignment: 'right' }),
-              cell(moneyGrouped(i.unitPrice), { alignment: 'right' }),
-              cell(moneyGrouped(i.lineTotal), { alignment: 'right' }),
+              cell(money(i.unitPrice), { alignment: 'right' }),
+              cell(money(i.lineTotal), { alignment: 'right' }),
             ]),
           ],
         },
         layout: 'lightHorizontalLines',
       },
-      { text: `Total de la orden: ${moneyGrouped(o.total)}`, alignment: 'right', margin: [0, 4, 0, 0] },
-      { text: `Abonado: ${moneyGrouped(o.paid)} · Pendiente: ${moneyGrouped(o.pending)}`, alignment: 'right' },
+      { text: `Total de la orden: ${money(o.total)}`, alignment: 'right', margin: [0, 4, 0, 0] },
+      { text: `Abonado: ${money(o.paid)} · Pendiente: ${money(o.pending)}`, alignment: 'right' },
       ...o.notes.map((n): Content => ({ text: `Nota (${formatDateTime(n.createdAt)}): ${n.text}`, margin: [0, 4, 0, 0] })),
     ],
   }))
@@ -66,8 +67,8 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
             ...s.payments.map((p) => [
               cell(formatDay(p.paidAt)),
               cell(paymentTarget(p) + (p.voidedAt ? `\nAnulado: ${p.voidReason}` : '')),
-              cell(moneyGrouped(p.amount), { alignment: 'right', ...(p.voidedAt ? { decoration: 'lineThrough' as const } : {}) }),
-              cell(moneyGrouped(p.order.pending), { alignment: 'right' }),
+              cell(money(p.amount), { alignment: 'right', ...(p.voidedAt ? { decoration: 'lineThrough' as const } : {}) }),
+              cell(money(p.order.pending), { alignment: 'right' }),
             ]),
           ],
         },
@@ -98,13 +99,13 @@ export function buildStatementDoc(s: Statement, logo: string): TDocumentDefiniti
       { text: s.profile === 'MENUDEO' ? 'Estado de cuenta · Menudeo' : 'Estado de cuenta', bold: true, fontSize: 16, margin: [0, 20, 0, 4] },
       { text: s.customer.name, bold: true },
       periodLabel(s.range),
-      { text: `Saldo anterior: ${moneyGrouped(s.previousBalance)}`, bold: true, margin: [0, 12, 0, 0] },
+      { text: `Saldo anterior: ${money(s.previousBalance)}`, bold: true, margin: [0, 12, 0, 0] },
       ...(orders.length ? orders : [{ text: 'Sin órdenes en este periodo.', margin: [0, 12, 0, 0] } as Content]),
-      { text: `Total del periodo: ${moneyGrouped(s.total)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
+      { text: `Total del periodo: ${money(s.total)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
       { text: 'Abonos del periodo', bold: true, fontSize: 12, margin: [0, 16, 0, 4] },
       payments,
-      { text: `Abonos vigentes del periodo: ${moneyGrouped(s.paidInPeriod)}`, alignment: 'right', margin: [0, 8, 0, 0] },
-      { text: `Saldo pendiente total: ${moneyGrouped(s.balance)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
+      { text: `Abonos vigentes del periodo: ${money(s.paidInPeriod)}`, alignment: 'right', margin: [0, 8, 0, 0] },
+      { text: `Saldo pendiente total: ${money(s.balance)}`, bold: true, fontSize: 12, alignment: 'right', margin: [0, 16, 0, 0] },
     ],
   }
 }

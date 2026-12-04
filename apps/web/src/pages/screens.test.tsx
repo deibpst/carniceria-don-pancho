@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
-import { mode, token } from '../auth/session'
+import { token } from '../auth/session'
 import { dayStartIso, monthStartYmd } from '../lib/dates'
 import { readDraft, writeDraft } from '../lib/orderDraft'
 import { baseRoutes, customerA, customerListA, orderA, productA, productPiece, summaryA } from '../test/fixtures'
@@ -16,7 +16,6 @@ const bodyOf = (fetchMock: ReturnType<typeof stubApi>, method: string, url: stri
 }
 
 beforeEach(() => token.set('t'))
-afterEach(() => mode.set(null))
 
 const listRoutes: [string, string][] = [
   ['/ordenes', 'Ana Pérez'],
@@ -40,31 +39,26 @@ const editRoutes = [
   '/cuenta',
 ]
 
-describe('Móvil sin controles de edición', () => {
-  it.each(listRoutes)('%s en Móvil no tiene controles de edición', async (route, text) => {
-    mode.set('movil')
+describe('un solo modo: todo se edita también en el celular', () => {
+  it('"/" entra directo a Órdenes, sin elegir modo', async () => {
     stubApi(baseRoutes)
-    const { container } = renderApp(<App />, route)
-    await screen.findAllByText(text)
-    expect(editControls(container)).toEqual([])
+    renderApp(<App />, '/')
+    expect(await screen.findByRole('heading', { name: 'Órdenes' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Cuenta' })).toBeTruthy()
   })
 
-  it.each(editRoutes)('%s en Móvil redirige al listado, sin controles', async (route) => {
-    mode.set('movil')
-    stubApi(baseRoutes)
-    const { container } = renderApp(<App />, route)
-    await screen.findByRole('heading', { name: 'Órdenes' })
-    await screen.findAllByText('Ana Pérez')
-    expect(editControls(container)).toEqual([])
-    expect(screen.queryByRole('link', { name: 'Cuenta' })).toBeNull()
-  })
-
-  it.each(listRoutes)('%s en PC sí tiene controles (el test de Móvil no es vacío)', async (route, text) => {
-    mode.set('pc')
+  // jsdom: matchMedia no coincide, es decir, pantalla angosta.
+  it.each(listRoutes)('%s en pantalla angosta tiene controles de edición', async (route, text) => {
     stubApi(baseRoutes)
     const { container } = renderApp(<App />, route)
     await screen.findAllByText(text)
     expect(editControls(container).length).toBeGreaterThan(0)
+  })
+
+  it.each(editRoutes.filter((r) => r !== '/ordenes/3/editar'))('%s abre sin redirigir al listado', async (route) => {
+    stubApi(baseRoutes)
+    renderApp(<App />, route)
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).not.toBe('Órdenes')
   })
 })
 
@@ -72,7 +66,6 @@ describe('skeletons', () => {
   it.each([...listRoutes.map(([r]) => r), '/clientes/1/editar', '/productos/7/editar', '/productos/7/stock', '/productos/llegada', '/animales', '/animales/nuevo', '/animales/5/editar'])(
     '%s muestra skeleton, no spinner, mientras carga',
     (route) => {
-      mode.set('pc')
       stubApi(baseRoutes)
       const { container } = renderApp(<App />, route)
       expect(container.querySelector('[data-skeleton]')).not.toBeNull()
@@ -83,7 +76,6 @@ describe('skeletons', () => {
 
 describe('órdenes', () => {
   it('el listado pide por defecto desde el inicio del mes CDMX y sin `to`', async () => {
-    mode.set('pc')
     const fetchMock = stubApi(baseRoutes)
     renderApp(<App />, '/ordenes')
     await screen.findAllByText('Ana Pérez')
@@ -93,7 +85,6 @@ describe('órdenes', () => {
   })
 
   it('cancelar pide confirmación y manda POST /orders/:id/cancel', async () => {
-    mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'POST /orders/3/cancel': [200, { ...orderA, status: 'CANCELADA' }] })
     renderApp(<App />, '/ordenes/3')
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar orden' }))
@@ -103,14 +94,12 @@ describe('órdenes', () => {
   })
 
   it('el listado muestra el pendiente de cada orden, tal cual lo manda la API', async () => {
-    mode.set('pc')
     stubApi(baseRoutes)
     renderApp(<App />, '/ordenes')
     expect(await screen.findByText('pendiente $260.00')).toBeTruthy()
   })
 
   it('una orden cancelada se marca Cancelada y no muestra pendiente', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /orders': [200, [{ ...summaryA, status: 'CANCELADA', pending: '0.00' }]] })
     renderApp(<App />, '/ordenes')
     const row = await screen.findByRole('link', { name: /#3/ })
@@ -119,7 +108,6 @@ describe('órdenes', () => {
   })
 
   it('una orden cancelada no ofrece editar ni cancelar', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, status: 'CANCELADA', pending: '0.00' }] })
     renderApp(<App />, '/ordenes/3')
     await screen.findByText('Fiesta')
@@ -129,7 +117,6 @@ describe('órdenes', () => {
 
 describe('clientes', () => {
   it('la lista muestra el saldo pendiente de cada cliente', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'GET /customers': [200, [customerListA, { ...customerListA, id: 2, name: 'Beto', pending: '0.00' }]] })
     renderApp(<App />, '/clientes')
     expect(await screen.findByText('Saldo pendiente $260.00')).toBeTruthy()
@@ -137,7 +124,6 @@ describe('clientes', () => {
   })
 
   it('borrar pide confirmación en la fila y manda DELETE', async () => {
-    mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'DELETE /customers/1': [204, null] })
     renderApp(<App />, '/clientes')
     fireEvent.click(await screen.findByRole('button', { name: 'Borrar' }))
@@ -147,7 +133,6 @@ describe('clientes', () => {
   })
 
   it('cliente nuevo desde la orden: queda vinculado en el borrador y se conserva lo ya escrito', async () => {
-    mode.set('pc')
     writeDraft({ customerId: '', concept: 'Fiesta', items: [{ productId: '7', kg: '2', unitPrice: '175.00', pieces: '' }] })
     const fetchMock = stubApi({ ...baseRoutes, 'POST /customers': [201, customerA] })
     renderApp(
@@ -166,7 +151,6 @@ describe('clientes', () => {
   })
 
   it('sin desdeOrden vuelve al listado y no toca el borrador', async () => {
-    mode.set('pc')
     stubApi({ ...baseRoutes, 'POST /customers': [201, customerA] })
     renderApp(
       <Routes>
@@ -185,7 +169,6 @@ describe('clientes', () => {
 
 describe('productos', () => {
   it('lista la categoría Cortes premium', async () => {
-    mode.set('pc')
     const premium = { ...productA, id: 9, name: 'Rib eye', category: 'CORTES_PREMIUM' as const }
     stubApi({ ...baseRoutes, 'GET /products': [200, [productA, premium]] })
     renderApp(<App />, '/productos')
@@ -194,7 +177,6 @@ describe('productos', () => {
   })
 
   it('ajustar stock manda deltaKg como string y nota opcional', async () => {
-    mode.set('pc')
     const fetchMock = stubApi({ ...baseRoutes, 'POST /products/7/stock-adjust': [200, baseRoutes['GET /products'][1]] })
     renderApp(<App />, '/productos/7/stock')
     fireEvent.change(await screen.findByLabelText('Cambio en kg (negativo para restar)'), { target: { value: '-1.5' } })
@@ -209,7 +191,6 @@ describe('productos por pieza', () => {
   const legacy = { ...productPiece, stockKg: '3.000' }
 
   it('la lista muestra "stock N pz" en productos por pieza y "stock X kg" en los demás', async () => {
-    mode.set('pc')
     stubApi(withPiece())
     renderApp(<App />, '/productos')
     expect((await screen.findByText('Pezcuezo')).closest('li')!.textContent).toContain('stock 4 pz')
@@ -217,12 +198,10 @@ describe('productos por pieza', () => {
     expect(screen.queryByText(/de órdenes anteriores/)).toBeNull() // stockKg 0: no hay resto que mostrar
   })
 
-  it('con kg congelados de órdenes anteriores (stockKg ≠ 0) lo muestra, también en Móvil y sin controles de edición', async () => {
-    mode.set('movil')
+  it('con kg congelados de órdenes anteriores (stockKg ≠ 0) lo muestra, también en la lista', async () => {
     stubApi(withPiece(legacy))
-    const { container } = renderApp(<App />, '/productos')
+    renderApp(<App />, '/productos')
     expect((await screen.findByText('Pezcuezo')).closest('li')!.textContent).toContain('stock 4 pz + 3.000 kg de órdenes anteriores')
-    expect(editControls(container)).toEqual([])
     cleanup()
     stubApi(withPiece({ ...productPiece, stockKg: '-2.000' }))
     renderApp(<App />, '/productos')
@@ -237,7 +216,6 @@ describe('productos por pieza', () => {
     }
 
     it('"Se cuenta por pieza" es una casilla con etiqueta, apagada por defecto, y manda countsPieces boolean al crear', async () => {
-      mode.set('pc')
       const fetchMock = stubApi({ ...baseRoutes, 'POST /products': [201, productPiece] })
       renderApp(<App />, '/productos/nuevo')
       await fill()
@@ -256,7 +234,6 @@ describe('productos por pieza', () => {
     })
 
     it('al editar parte del valor del producto y manda el nuevo valor en el PATCH', async () => {
-      mode.set('pc')
       const fetchMock = stubApi({ ...withPiece(), 'PATCH /products/9': [200, productPiece] })
       renderApp(<App />, '/productos/9/editar')
       const box = (await screen.findByLabelText('Se cuenta por pieza')) as HTMLInputElement
@@ -270,7 +247,6 @@ describe('productos por pieza', () => {
       ['MODO_CON_STOCK', 'Ajusta el stock a 0 antes de cambiar el modo'],
       ['PRODUCTO_EN_ANIMAL', 'No se puede dejar de contar por pieza: el producto es pieza de un animal'],
     ])('%s: muestra el mensaje del servidor y no navega', async (code, message) => {
-      mode.set('pc')
       stubApi({ ...withPiece(), 'PATCH /products/9': [409, { code, message }] })
       renderApp(<App />, '/productos/9/editar')
       fireEvent.click(await screen.findByLabelText('Se cuenta por pieza'))
@@ -282,7 +258,6 @@ describe('productos por pieza', () => {
 
   describe('ajustar stock', () => {
     it('por pieza: campo "Cambio en piezas" (entero), sin campo de kg, y manda deltaPieces como número', async () => {
-      mode.set('pc')
       const fetchMock = stubApi({ ...withPiece(), 'POST /products/9/stock-adjust': [200, productPiece] })
       renderApp(<App />, '/productos/9/stock')
       fireEvent.change(await screen.findByLabelText('Cambio en piezas (negativo para restar)'), { target: { value: '-2' } })
@@ -295,7 +270,6 @@ describe('productos por pieza', () => {
     })
 
     it('el cambio en piezas solo acepta enteros distintos de 0 de hasta 9 dígitos (el servidor rechaza lo que desborda el Int32)', async () => {
-      mode.set('pc')
       stubApi(withPiece())
       renderApp(<App />, '/productos/9/stock')
       const field = (await screen.findByLabelText('Cambio en piezas (negativo para restar)')) as HTMLInputElement
@@ -312,7 +286,6 @@ describe('productos por pieza', () => {
       ['3.000', '-3.000'],
       ['-2.500', '2.500'],
     ])('por pieza con %s kg de órdenes anteriores: lo muestra y "Dejar los kg en 0" manda deltaKg %s', async (stockKg, deltaKg) => {
-      mode.set('pc')
       const fetchMock = stubApi({ ...withPiece({ ...productPiece, stockKg }), 'POST /products/9/stock-adjust': [200, productPiece] })
       renderApp(<App />, '/productos/9/stock')
       expect(await screen.findByText(/de órdenes anteriores/)).toBeTruthy()
@@ -321,7 +294,6 @@ describe('productos por pieza', () => {
     })
 
     it('por kg sigue igual: sin campo de piezas ni botón de kg en 0', async () => {
-      mode.set('pc')
       stubApi(withPiece())
       renderApp(<App />, '/productos/7/stock')
       await screen.findByLabelText('Cambio en kg (negativo para restar)')

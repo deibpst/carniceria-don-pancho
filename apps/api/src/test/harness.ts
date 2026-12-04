@@ -28,10 +28,10 @@ export async function startTestApi(opts: { setupCode?: string | undefined; setup
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  async function call(method: string, path: string, body?: unknown, token?: string): Promise<Res> {
+  async function call(method: string, path: string, body?: unknown, token?: string, key?: string): Promise<Res> {
     const res = await fetch(base + path, {
       method,
-      headers: { ...(body !== undefined && { "content-type": "application/json" }), ...(token && { authorization: `Bearer ${token}` }) },
+      headers: { ...(body !== undefined && { "content-type": "application/json" }), ...(token && { authorization: `Bearer ${token}` }), ...(key !== undefined && { "idempotency-key": key }) },
       body: typeof body === "string" ? body : body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();

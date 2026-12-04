@@ -1,16 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
-import { logout, mode, token } from '../auth/session'
+import { logout, token } from '../auth/session'
 import { dayStartIso } from '../lib/dates'
 import { readDraft, writeDraft, emptyDraft } from '../lib/orderDraft'
 import { buildStatementDoc } from '../lib/statementPdf'
 import { baseRoutes, orderA, paymentA, statementA } from '../test/fixtures'
-import { editControls, renderApp, stubApi } from '../test/utils'
+import { renderApp, stubApi } from '../test/utils'
 import LoginPage from './LoginPage'
 
 beforeEach(() => token.set('t'))
-afterEach(() => mode.set(null))
 
 const body = (fetchMock: ReturnType<typeof stubApi>, method: string, url: string) => {
   const call = fetchMock.mock.calls.find(([u, i]) => u === `/api${url}` && (i as RequestInit | undefined)?.method === method)
@@ -27,20 +26,17 @@ const withOpening = {
 }
 
 describe('notas de orden', () => {
-  it.each(['pc', 'movil'] as const)('en %s se ven y se agregan; el campo se limpia', async (m) => {
-    mode.set(m)
+  it('se ven y se agregan; el campo se limpia', async () => {
     const fetchMock = stubApi({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, notes: [note] }], 'POST /orders/3/notes': [201, orderA] })
-    const { container } = renderApp(<App />, '/ordenes/3')
+    renderApp(<App />, '/ordenes/3')
     expect(await screen.findByText('Pasa mañana')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Nueva nota'), { target: { value: '  llamar  ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Agregar nota' }))
     await waitFor(() => expect(body(fetchMock, 'POST', '/orders/3/notes')).toEqual({ text: 'llamar' }))
     await waitFor(() => expect((screen.getByLabelText('Nueva nota') as HTMLTextAreaElement).value).toBe(''))
-    if (m === 'movil') expect(editControls(container)).toEqual([])
   })
 
   it('orden cancelada: se leen, sin formulario', async () => {
-    mode.set('movil')
     stubApi({ ...baseRoutes, 'GET /orders/3': [200, { ...orderA, status: 'CANCELADA', notes: [note] }] })
     renderApp(<App />, '/ordenes/3')
     expect(await screen.findByText('Pasa mañana')).toBeTruthy()
@@ -51,8 +47,7 @@ describe('notas de orden', () => {
 describe('saldo inicial en el estado de cuenta', () => {
   const route = '/clientes/1/estado-de-cuenta'
 
-  it('PC: muestra monto, abonos y notas; guarda el monto con la fecha capturada', async () => {
-    mode.set('pc')
+  it('muestra monto, abonos y notas; guarda el monto con la fecha capturada', async () => {
     const fetchMock = stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, withOpening], 'PUT /customers/1/opening-balance': [200, opening] })
     renderApp(<App />, route)
     const amount = (await screen.findByLabelText('Monto del saldo inicial')) as HTMLInputElement
@@ -65,15 +60,6 @@ describe('saldo inicial en el estado de cuenta', () => {
     fireEvent.change(screen.getByLabelText('Fecha del saldo inicial'), { target: { value: '2026-09-01' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar saldo inicial' }))
     await waitFor(() => expect(body(fetchMock, 'PUT', '/customers/1/opening-balance')).toEqual({ amount: '900', date: dayStartIso('2026-09-01') }))
-  })
-
-  it('Móvil: se lee, sin formulario ni anular', async () => {
-    mode.set('movil')
-    stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, withOpening] })
-    const { container } = renderApp(<App />, route)
-    expect(await screen.findByRole('heading', { name: 'Saldo inicial' })).toBeTruthy()
-    expect(screen.getByText('Abonado $100.00 · Pendiente $1,400.00')).toBeTruthy()
-    expect(editControls(container)).toEqual([])
   })
 
   it('el PDF lleva las notas, el abono a saldo inicial y la marca Menudeo solo en ese perfil', () => {
@@ -89,7 +75,6 @@ describe('perfil de menudeo', () => {
   const menudeo: Record<string, [number, unknown]> = { ...baseRoutes, 'GET /auth/me': [200, { profile: 'MENUDEO' }], 'GET /products': [200, []] }
 
   it('marca "Menudeo" arriba y no ofrece animales ni llegadas', async () => {
-    mode.set('pc')
     stubApi(menudeo)
     renderApp(<App />, '/productos')
     expect(await within(screen.getByRole('banner')).findByText('Menudeo')).toBeTruthy()
@@ -99,7 +84,6 @@ describe('perfil de menudeo', () => {
   })
 
   it('producto nuevo: solo categorías Res y Puerco, sin "por pieza"', async () => {
-    mode.set('pc')
     stubApi(menudeo)
     renderApp(<App />, '/productos/nuevo')
     const select = await screen.findByLabelText('Categoría')

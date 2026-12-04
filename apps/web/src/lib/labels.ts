@@ -11,8 +11,11 @@ export const categoryLabel: Record<Category, string> = {
   MENUDEO_PUERCO: 'Puerco',
 }
 
-/** Decimal del servidor tal cual, con signo de pesos: la web no recalcula ni redondea dinero (P8). */
-export const money = (decimal: string) => `$${decimal}`
+/** Monto del servidor con signo de pesos y separador de miles. Solo agrupa dígitos del string: no convierte a number ni redondea (P8). */
+export const money = (decimal: string) => {
+  const [int, frac] = decimal.split('.')
+  return `$${int.replace(/\B(?=(\d{3})+$)/g, ',')}${frac === undefined ? '' : `.${frac}`}`
+}
 
 /** Cantidad de una línea tal cual la manda la API: por pieza "1 pz · 20.000 kg", por kg "2.000 kg". */
 export const qtyLabel = (l: { kg: string; pieces: number | null }) => (l.pieces === null ? `${l.kg} kg` : `${l.pieces} pz · ${l.kg} kg`)

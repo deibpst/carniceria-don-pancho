@@ -1,55 +1,63 @@
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { Navigate, NavLink, Outlet } from 'react-router'
 import { useMe } from '../api/auth'
-import { logout, useToken } from '../auth/session'
-import { useCanEdit, useMode } from '../mode'
-import ThemeToggle from './ThemeToggle'
+import { useToken } from '../auth/session'
+import { useIsWide } from '../lib/useIsWide'
+import SessionControls from './SessionControls'
+import StaleNotice from './StaleNotice'
 
 const link = ({ isActive }: { isActive: boolean }) => `button button-ghost${isActive ? ' is-active' : ''}`
+
+const sections = [
+  ['/ordenes', 'Órdenes'],
+  ['/clientes', 'Clientes'],
+  ['/productos', 'Productos'],
+  ['/cuenta', 'Cuenta'],
+] as const
 
 /** Marca visible solo en la cuenta de menudeo, para no confundir los dos perfiles. */
 function ProfileBadge() {
   return useMe().data?.profile === 'MENUDEO' ? <strong className="badge">Menudeo</strong> : null
 }
 
-/** Rutas protegidas: sin sesión → login; sin modo elegido → selector de modo; con modo, barra de navegación. */
+/**
+ * Rutas protegidas: sin sesión → login. En la PC la barra va arriba; en pantalla angosta las secciones van en una barra
+ * inferior y sesión y tema pasan a "Cuenta".
+ */
 export default function AppShell() {
   const authenticated = useToken() !== null
-  const mode = useMode()
-  const canEdit = useCanEdit()
-  const { pathname } = useLocation()
+  const wide = useIsWide()
   if (!authenticated) return <Navigate to="/login" replace />
-  if (mode === null && pathname !== '/') return <Navigate to="/" replace />
+
+  const nav = (
+    <nav className={wide ? 'nav' : 'tabbar'} aria-label="Principal">
+      {sections.map(([to, label]) => (
+        // La barra inferior se toca estando a media página: la sección nueva empieza arriba.
+        <NavLink key={to} to={to} className={link} onClick={wide ? undefined : () => window.scrollTo(0, 0)}>
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
 
   return (
     <>
       <header className="topbar">
         <ProfileBadge />
-        {mode !== null && (
-          <nav className="nav" aria-label="Principal">
-            <NavLink to="/ordenes" className={link}>
-              Órdenes
-            </NavLink>
-            <NavLink to="/clientes" className={link}>
-              Clientes
-            </NavLink>
-            <NavLink to="/productos" className={link}>
-              Productos
-            </NavLink>
-            {canEdit && (
-              <NavLink to="/cuenta" className={link}>
-                Cuenta
-              </NavLink>
-            )}
-          </nav>
+        {wide && (
+          <>
+            {nav}
+            <SessionControls />
+          </>
         )}
-        <button className="button button-ghost" onClick={logout}>
-          Cerrar sesión
-        </button>
-        <ThemeToggle />
       </header>
       <main className="page">
         <Outlet />
       </main>
+      {/* Pegado abajo: el aviso se ve aunque se esté a media pantalla; en pantalla angosta va sobre la barra. */}
+      <div className="dock">
+        <StaleNotice />
+        {!wide && nav}
+      </div>
     </>
   )
 }

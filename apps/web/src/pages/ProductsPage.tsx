@@ -5,36 +5,32 @@ import { useProducts } from '../api/products'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 import { categoryLabel, legacyKgLabel, money, stockLabel } from '../lib/labels'
-import { useCanEdit } from '../mode'
 
 export default function ProductsPage() {
-  const canEdit = useCanEdit()
   const products = useProducts()
   const principal = useMe().data?.profile === 'PRINCIPAL' // menudeo no usa animales ni llegadas
 
   return (
     <section className="content">
       <h1>Productos e inventario</h1>
-      {canEdit && (
-        <div className="toolbar">
-          <Link className="button" to="/productos/nuevo">
-            Nuevo producto
-          </Link>
-          {principal && (
-            <>
-              <Link className="button button-ghost" to="/animales">
-                Animales
-              </Link>
-              <Link className="button button-ghost" to="/productos/llegada">
-                Registrar llegada
-              </Link>
-            </>
-          )}
-        </div>
-      )}
+      <div className="toolbar">
+        <Link className="button" to="/productos/nuevo">
+          Nuevo producto
+        </Link>
+        {principal && (
+          <>
+            <Link className="button button-ghost" to="/animales">
+              Animales
+            </Link>
+            <Link className="button button-ghost" to="/productos/llegada">
+              Registrar llegada
+            </Link>
+          </>
+        )}
+      </div>
       {products.isPending ? (
-        <ListSkeleton actions={canEdit} />
-      ) : products.isError ? (
+        <ListSkeleton actions />
+      ) : products.isLoadingError ? (
         <LoadError error={products.error} retry={() => void products.refetch()} />
       ) : (
         category.options.map((c) => {
@@ -52,16 +48,14 @@ export default function ProductsPage() {
                         {legacyKgLabel(p) && ` ${legacyKgLabel(p)}`}
                       </span>
                     </div>
-                    {canEdit && (
-                      <div className="row-actions">
-                        <Link className="button button-ghost" to={`/productos/${p.id}/editar`}>
-                          Editar
-                        </Link>
-                        <Link className="button button-ghost" to={`/productos/${p.id}/stock`}>
-                          Ajustar stock
-                        </Link>
-                      </div>
-                    )}
+                    <div className="row-actions">
+                      <Link className="button button-ghost" to={`/productos/${p.id}/editar`}>
+                        Editar
+                      </Link>
+                      <Link className="button button-ghost" to={`/productos/${p.id}/stock`}>
+                        Ajustar stock
+                      </Link>
+                    </div>
                   </li>
                 ))}
               </ul>

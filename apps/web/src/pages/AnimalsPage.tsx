@@ -3,7 +3,7 @@ import { useAnimals } from '../api/animals'
 import LoadError from '../components/LoadError'
 import { ListSkeleton } from '../components/Skeleton'
 
-/** `/animales`: recetas de despiece (solo edición: la ruta vive dentro de `EditOnly`). */
+/** `/animales`: recetas de despiece. */
 export default function AnimalsPage() {
   const animals = useAnimals()
 
@@ -17,7 +17,7 @@ export default function AnimalsPage() {
       </div>
       {animals.isPending ? (
         <ListSkeleton actions />
-      ) : animals.isError ? (
+      ) : animals.isLoadingError ? (
         <LoadError error={animals.error} retry={() => void animals.refetch()} />
       ) : animals.data.length === 0 ? (
         <p className="muted">Aún no hay animales.</p>

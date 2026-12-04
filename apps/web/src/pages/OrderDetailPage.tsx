@@ -3,19 +3,20 @@ import { Link, useParams } from 'react-router'
 import { useCancelOrder, useOrder } from '../api/orders'
 import FormError from '../components/FormError'
 import LoadError from '../components/LoadError'
+import { PaymentJumpButton } from '../components/PaymentForm'
 import { ListSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/dates'
 import { money, qtyLabel } from '../lib/labels'
-import { useCanEdit } from '../mode'
+import { useIsWide } from '../lib/useIsWide'
 import OrderNotes from './OrderNotes'
 import OrderPayments from './OrderPayments'
 
 export default function OrderDetailPage() {
   const id = Number(useParams().id)
-  const canEdit = useCanEdit()
   const order = useOrder(id)
   const cancel = useCancelOrder()
   const [confirming, setConfirming] = useState(false)
+  const wide = useIsWide()
 
   return (
     <section className="content">
@@ -24,8 +25,9 @@ export default function OrderDetailPage() {
         <Link className="button button-ghost" to="/ordenes">
           Volver a órdenes
         </Link>
-        {canEdit && order.data?.status === 'ACTIVA' && (
+        {order.data?.status === 'ACTIVA' && (
           <>
+            {!wide && Number(order.data.pending) > 0 && <PaymentJumpButton />}
             <Link className="button button-ghost" to={`/ordenes/${id}/editar`}>
               Editar
             </Link>
@@ -54,7 +56,7 @@ export default function OrderDetailPage() {
       <FormError error={cancel.error} />
       {order.isPending ? (
         <ListSkeleton rows={3} />
-      ) : order.isError ? (
+      ) : order.isLoadingError ? (
         <LoadError error={order.error} retry={() => void order.refetch()} />
       ) : (
         <>
@@ -92,7 +94,7 @@ export default function OrderDetailPage() {
               <strong>{money(order.data.pending)}</strong>
             </li>
           </ul>
-          <OrderPayments order={order.data} canEdit={canEdit} />
+          <OrderPayments order={order.data} />
           <OrderNotes order={order.data} />
         </>
       )}

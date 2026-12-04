@@ -24,13 +24,20 @@ Reglas decididas por el usuario (2026-11-15). Lo no definido está marcado
 - **Skeleton loaders** en toda carga, con el mismo padding y márgenes del
   contenido real. **Sin spinners.**
 
-## Móvil (solo lectura)
+## Celular
 
-- En modo Móvil **no hay botones de editar, borrar ni guardar** (ni
-  deshabilitados). Una sola fuente decide si se puede editar.
-- Test: renderizar las pantallas en modo Móvil y comprobar que no hay
-  controles de edición.
-- Única excepción (cliente, 2026-12-02): **agregar notas** a una orden.
+- Un solo modo: el celular hace lo mismo que la PC (usuario, 2026-12-03,
+  `REQUIREMENTS.MD` sección 8). Toda pantalla se diseña y revisa también en
+  pantalla angosta.
+- Toda escritura que **suma** (crear orden, abono, llegada, ajuste de stock)
+  manda `Idempotency-Key` y la API la aplica una sola vez. Una escritura nueva de
+  ese tipo hace lo mismo.
+
+- Navegación en pantalla angosta (< 1024 px): barra inferior que se queda a la
+  vista; sesión y tema en "Cuenta". Es la **única excepción** a "sin elementos
+  superpuestos" (usuario, 2026-12-03). La excepción incluye el
+  aviso de actualización fallida, fijo abajo en todas las pantallas, PC incluida
+  (usuario, 2026-12-04, P87).
 
 ## Estilos
 

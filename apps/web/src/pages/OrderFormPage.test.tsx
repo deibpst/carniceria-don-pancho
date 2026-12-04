@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mode } from '../auth/session'
+import { describe, expect, it } from 'vitest'
 import { dayStartIso, todayYmd } from '../lib/dates'
 import { readDraft } from '../lib/orderDraft'
 import { baseRoutes, orderA, orderPiece, productA, productB, productPiece } from '../test/fixtures'
@@ -30,8 +29,6 @@ const fillLine = async () => {
   fireEvent.change(screen.getByLabelText('Kg'), { target: { value: '2' } })
 }
 
-beforeEach(() => mode.set('pc'))
-afterEach(() => mode.set(null))
 
 describe('OrderFormPage', () => {
   it('muestra skeleton mientras cargan clientes y productos', () => {
@@ -47,6 +44,16 @@ describe('OrderFormPage', () => {
     await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('175.00'))
     fireEvent.change(screen.getByLabelText('Producto'), { target: { value: '8' } })
     await waitFor(() => expect((screen.getByLabelText('Precio por kg') as HTMLInputElement).value).toBe('120.00'))
+  })
+
+  it('repite completos el cliente y el producto elegidos: en pantalla angosta el selector los corta', async () => {
+    stubApi(baseRoutes)
+    const { container } = renderNew()
+    await screen.findByLabelText('Cliente')
+    const shown = () => [...container.querySelectorAll('p')].map((p) => p.textContent)
+    expect(shown()).toEqual([])
+    await fillLine()
+    expect(shown()).toEqual(['Ana Pérez', 'Bistec'])
   })
 
   it('al enfocar el precio se selecciona todo el monto', async () => {

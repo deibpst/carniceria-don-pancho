@@ -20,7 +20,7 @@ export default function StockAdjustPage() {
       <h1>Ajustar stock</h1>
       {products.isPending ? (
         <FormSkeleton />
-      ) : products.isError ? (
+      ) : products.isLoadingError ? (
         <LoadError error={products.error} retry={() => void products.refetch()} />
       ) : !product ? (
         <p className="muted">Producto no encontrado.</p>

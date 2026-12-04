@@ -5,8 +5,7 @@ import FormError from '../components/FormError'
 import { formatDateTime } from '../lib/dates'
 
 /**
- * Notas de una orden: texto sin monto que solo se agrega. Es lo único que también se puede escribir en Móvil
- * (cliente, 2026-12-02), por eso no depende de `canEdit`.
+ * Notas de una orden: texto sin monto que solo se agrega.
  */
 export default function OrderNotes({ order }: { order: Order }) {
   const add = useAddNote()
