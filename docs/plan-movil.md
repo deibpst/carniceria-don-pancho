@@ -1,0 +1,41 @@
+# Edición desde el celular (2026-12-03)
+
+## Decisiones
+
+| # | Decisión |
+|---|----------|
+| P75 | El celular hace **lo mismo que la PC**, en ambos perfiles (alta de clientes, abonos y WhatsApp incluidos). |
+| P76 | Se quita la pantalla "PC / Móvil" y con ella el modo de solo lectura. |
+| P77 | Se usa con conexión; no hay captura sin internet. |
+| P78 | Contra duplicados: advertir al cliente **y** proteger crear orden, abonos (de orden y general), llegada y ajuste manual de stock. |
+| P79 | Sin protección: alta de cliente, producto o animal (un repetido se ve en la lista) y notas. Editar, cancelar, anular y saldo inicial no duplican. |
+
+## Cómo funciona la protección
+
+- La web manda la cabecera `Idempotency-Key` y la repite en cada reintento desde
+  el mismo formulario. En la orden nueva la llave se guarda con el borrador.
+- La API la reserva en la tabla `Submission` dentro de la misma transacción que
+  la escritura. Si llega repetida, devuelve la primera respuesta sin escribir.
+- Misma llave con otros datos o en otra ruta: `409 ENVIO_REPETIDO` ("El envío
+  anterior sí se guardó. Revísalo antes de volver a guardar."). Después de ese
+  aviso, el siguiente envío cuenta como nuevo.
+- Un intento rechazado (p. ej. stock insuficiente) no gasta la llave.
+- Sin cabecera todo funciona como antes (app instalada sin actualizar).
+
+**Límite:** salir de la pantalla de abono, llegada o ajuste, o cerrar la app, y
+capturar de nuevo cuenta como un envío nuevo.
+
+## Despliegue
+
+Migración `20261203120000_envios_repetidos`: solo crea la tabla `Submission`
+(no destructiva). El día del merge a `master`, export manual en Render antes
+(`CLAUDE.md`). La tabla no se purga.
+
+## Aviso para el cliente
+
+> Ya podrá usar el celular igual que la computadora. Necesita internet: sin
+> conexión no se guarda nada. Si al guardar aparece un error de conexión, no
+> salga de la pantalla: cuando regrese la señal, vuelva a presionar guardar. Si
+> ya salió o cerró la app, revise primero si quedó registrado antes de capturarlo
+> otra vez. Ponga bloqueo de pantalla al celular: la sesión queda abierta. Si lo
+> pierde, avise para cerrar todas las sesiones.

@@ -83,7 +83,7 @@ Solo ejecuta quien administra Render (el desarrollador).
   No se precachean los TTF y el logo del PDF ni pdfmake.
 - `/api/*` nunca sale de la caché del service worker. Sin conexión no hay datos:
   las pantallas muestran el error con Reintentar (`networkMode: 'always'`).
-- Móvil sigue siendo de solo lectura: la PWA no cambia el modo (se elige en `/`).
+- El celular hace lo mismo que la PC (`docs/plan-movil.md`); no hay modo que elegir.
 - Íconos: `icon-192.png` y `icon-512.png` los entregó el usuario (`src/192x192x.png`, `src/512x512.png`), con `purpose: any`
   (tienen esquinas redondeadas ya dibujadas y fondo gris claro fuera de ellas, así que no se declaran `maskable`).
 - Express manda los archivos con hash (`/assets/*`) con `immutable` y el resto

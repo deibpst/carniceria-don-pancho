@@ -12,7 +12,8 @@ presentan opciones.
   ven en el móvil. Sucursal con internet.
 - Lenguaje/ecosistema: JavaScript/TypeScript.
 - Un solo login. **ADMIN = ese único login** (dueño, en PC). Sin más roles.
-- Uso: **PC solo para editar, móvil solo para ver** (y descargar el PDF del
+- Uso: **PC solo para editar, móvil solo para ver** (SUPERADO 2026-12-03,
+  sección 8: el celular hace lo mismo que la PC) (y descargar el PDF del
   estado de cuenta, sección 6). No es crítico que el
   móvil sea técnicamente a prueba de edición: se le explica al cliente cómo
   usarlo. (Mecanismo exacto: ver 3.4.)
@@ -102,7 +103,7 @@ presentan opciones.
   conversación de ese cliente. Ver 3.6b.
 
 ### Móvil
-- Vista de solo lectura de los mismos datos.
+- Vista de solo lectura de los mismos datos. SUPERADO 2026-12-03 (sección 8).
 
 ## 4. Inventario y precios del dueño (referencia, los precios VARÍAN)
 
@@ -227,7 +228,7 @@ Postgres $6 (256 MB, 100 conexiones) + API Starter $7 (512 MB) =
 **$13/mes** (confirmado por el usuario); almacenamiento Postgres expandible
 $0.30/GB.
 
-### 3.4 Móvil solo lectura
+### 3.4 Móvil solo lectura (SUPERADO 2026-12-03, sección 8)
 **Decidido (usuario, 2026-11-15): opción 1.** Dos botones de inicio, "PC" y
 "Móvil", uno visible por breakpoint, que otorgan permisos de edición o de
 solo vista. Solo UI: la API no rechaza escrituras por modo. Se sabe que es
@@ -404,3 +405,15 @@ entrega.
 - Se agregan desde PC y celular, en ambos perfiles (única excepción a "móvil solo
   lectura"). Salen en el estado de cuenta y el PDF.
 
+
+## 8. Edición desde el celular (cliente y usuario, 2026-12-03)
+
+Detalle en `docs/plan-movil.md`. Reemplaza todo lo anterior sobre "móvil solo
+lectura" (secciones 1, 2, 3.4, 6 y 7).
+
+- El celular hace **lo mismo que la PC**, en ambos perfiles, incluidos alta de
+  clientes, abonos y WhatsApp.
+- Se **quita la pantalla "PC / Móvil"**: al iniciar sesión se entra a Órdenes.
+- Se usa **con conexión**; no hay captura sin internet.
+- Contra duplicados por mala señal: **advertir al cliente y proteger** órdenes,
+  abonos, llegadas y ajustes de stock.

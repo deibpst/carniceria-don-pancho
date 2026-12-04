@@ -48,6 +48,6 @@ resultado**:
 
 ## Decisiones ya tomadas (ver `1.md`)
 
-PWA instalable; BD relacional en la nube; JavaScript/TypeScript; móvil solo
-lectura; backups requeridos; historial de precios por línea de orden; concepto
+PWA instalable; BD relacional en la nube; JavaScript/TypeScript; el celular hace
+lo mismo que la PC (`REQUIREMENTS.MD` sección 8); backups requeridos; historial de precios por línea de orden; concepto
 por orden.
