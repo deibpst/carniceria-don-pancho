@@ -17,7 +17,7 @@ export default function AnimalsPage() {
       </div>
       {animals.isPending ? (
         <ListSkeleton actions />
-      ) : animals.isError ? (
+      ) : animals.isLoadingError ? (
         <LoadError error={animals.error} retry={() => void animals.refetch()} />
       ) : animals.data.length === 0 ? (
         <p className="muted">Aún no hay animales.</p>

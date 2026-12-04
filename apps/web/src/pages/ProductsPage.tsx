@@ -30,7 +30,7 @@ export default function ProductsPage() {
       </div>
       {products.isPending ? (
         <ListSkeleton actions />
-      ) : products.isError ? (
+      ) : products.isLoadingError ? (
         <LoadError error={products.error} retry={() => void products.refetch()} />
       ) : (
         category.options.map((c) => {

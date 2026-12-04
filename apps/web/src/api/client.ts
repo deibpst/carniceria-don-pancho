@@ -23,8 +23,33 @@ type Options = {
   protectedRoute?: boolean
 }
 
+const NO_CONNECTION = 'No se pudo conectar con el servidor'
+
+/** No llegó una respuesta legible: una escritura pudo guardarse o no. El mensaje dice si es seguro repetirla. */
+class ConnectionError extends Error {
+  constructor(opts: Options, cause: unknown) {
+    const saving = opts.protectedRoute && (opts.method ?? 'GET') !== 'GET' // entrar a la app no es guardar
+    super(
+      opts.idempotencyKey
+        ? 'No se pudo conectar. No salgas de esta pantalla; cuando vuelva la señal, guarda otra vez. No se duplicará.'
+        : saving
+          ? 'No se pudo conectar. Antes de guardar otra vez, revisa si ya quedó registrado.'
+          : NO_CONNECTION,
+      { cause },
+    )
+  }
+}
+
 /** Única puerta a la API: solo los módulos de src/api la usan, nunca los componentes. */
 export async function request<T>(path: string, schema: Schema<T>, opts: Options = {}): Promise<T> {
+  try {
+    return await send(path, schema, opts)
+  } catch (e) {
+    throw e instanceof ApiRequestError ? e : new ConnectionError(opts, e)
+  }
+}
+
+async function send<T>(path: string, schema: Schema<T>, opts: Options): Promise<T> {
   const headers = new Headers()
   if (opts.body !== undefined) headers.set('content-type', 'application/json')
   if (opts.idempotencyKey) headers.set('idempotency-key', opts.idempotencyKey)
@@ -47,9 +72,9 @@ export async function request<T>(path: string, schema: Schema<T>, opts: Options 
   return schema.parse(data)
 }
 
-/** Mensaje para mostrar al usuario; sin respuesta de la API (red caída) usa uno genérico. */
+/** Mensaje para mostrar al usuario; lo que no venga de la API ni de la red usa uno genérico. */
 export const errorMessage = (e: unknown) =>
-  e instanceof ApiRequestError ? e.body.message : 'No se pudo conectar con el servidor'
+  e instanceof ApiRequestError || e instanceof ConnectionError ? e.message : NO_CONNECTION
 
 /** Petición a una ruta protegida: manda Bearer y cierra sesión si la API responde NO_AUTENTICADO. */
 export const authed = <T>(path: string, schema: Schema<T>, opts: Omit<Options, 'protectedRoute'> = {}) =>

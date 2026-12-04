@@ -56,7 +56,7 @@ export default function OrderDetailPage() {
       <FormError error={cancel.error} />
       {order.isPending ? (
         <ListSkeleton rows={3} />
-      ) : order.isError ? (
+      ) : order.isLoadingError ? (
         <LoadError error={order.error} retry={() => void order.refetch()} />
       ) : (
         <>

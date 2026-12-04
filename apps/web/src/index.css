@@ -144,9 +144,11 @@ h2 {
 .topbar:empty {
   display: none;
 }
-.tabbar {
+.dock {
   position: sticky;
   bottom: 0;
+}
+.tabbar {
   display: flex;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-1);
@@ -417,12 +419,19 @@ textarea.input {
   pointer-events: none;
 }
 
-.update-banner {
+.update-banner,
+.stale-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
+}
+.update-banner {
   border-bottom: var(--border-width) solid var(--color-border);
+}
+.stale-banner {
+  font-size: var(--font-size-sm);
+  border-top: var(--border-width) solid var(--color-border);
 }

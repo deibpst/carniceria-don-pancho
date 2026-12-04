@@ -3,6 +3,7 @@ import { useMe } from '../api/auth'
 import { useToken } from '../auth/session'
 import { useIsWide } from '../lib/useIsWide'
 import SessionControls from './SessionControls'
+import StaleNotice from './StaleNotice'
 
 const link = ({ isActive }: { isActive: boolean }) => `button button-ghost${isActive ? ' is-active' : ''}`
 
@@ -49,10 +50,17 @@ export default function AppShell() {
           </>
         )}
       </header>
+      {wide && <StaleNotice />}
       <main className="page">
         <Outlet />
       </main>
-      {!wide && nav}
+      {!wide && (
+        // El aviso va pegado a la barra inferior: se ve aunque se esté a media pantalla.
+        <div className="dock">
+          <StaleNotice />
+          {nav}
+        </div>
+      )}
     </>
   )
 }

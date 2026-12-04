@@ -81,8 +81,9 @@ Solo ejecuta quien administra Render (el desarrollador).
   recarga sola.
 - Precache: solo el shell (JS, CSS, HTML, woff2, íconos; 14 archivos, 494 KiB).
   No se precachean los TTF y el logo del PDF ni pdfmake.
-- `/api/*` nunca sale de la caché del service worker. Sin conexión no hay datos:
-  las pantallas muestran el error con Reintentar (`networkMode: 'always'`).
+- `/api/*` nunca sale de la caché del service worker. Sin conexión no hay datos
+  nuevos: lo que nunca cargó muestra el error con Reintentar; lo ya cargado se
+  conserva con un aviso (`networkMode: 'always'`, P87).
 - El celular hace lo mismo que la PC (`docs/plan-movil.md`); no hay modo que elegir.
 - Íconos: `icon-192.png` y `icon-512.png` los entregó el usuario (`src/192x192x.png`, `src/512x512.png`), con `purpose: any`
   (tienen esquinas redondeadas ya dibujadas y fondo gris claro fuera de ellas, así que no se declaran `maskable`).

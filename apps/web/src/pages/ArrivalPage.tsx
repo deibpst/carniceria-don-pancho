@@ -23,7 +23,7 @@ export default function ArrivalPage() {
       <h1>Registrar llegada</h1>
       {animals.isPending ? (
         <FormSkeleton fields={3} />
-      ) : animals.isError ? (
+      ) : animals.isLoadingError ? (
         <LoadError error={animals.error} retry={() => void animals.refetch()} />
       ) : animals.data.length === 0 ? (
         <p className="muted">

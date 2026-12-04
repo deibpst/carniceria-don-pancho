@@ -98,7 +98,7 @@ export default function AnimalFormPage() {
   const animals = useAnimals()
   const animal = animals.data?.find((a) => a.id === Number(id))
   const queries = editing ? [products, animals] : [products]
-  const failed = queries.find((q) => q.isError)
+  const failed = queries.find((q) => q.isLoadingError)
   const loading = queries.some((q) => q.isPending) && !failed
   const pieceProducts = (products.data ?? []).filter((p) => p.countsPieces)
 

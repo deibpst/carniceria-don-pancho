@@ -8,6 +8,8 @@ import { renderApp, stubApi } from '../test/utils'
 
 beforeEach(() => token.set('abc'))
 
+const RETRY_SAFE = 'No se pudo conectar. No salgas de esta pantalla; cuando vuelva la señal, guarda otra vez. No se duplicará.'
+
 type Api = ReturnType<typeof stubApi>
 
 const keysOf = (api: Api, path: string) =>
@@ -50,7 +52,7 @@ describe('llave de envío', () => {
     const amount = (await screen.findByLabelText('Monto')) as HTMLInputElement
     fireEvent.change(amount, { target: { value: '10' } })
     await press('Registrar abono', api, path, 1)
-    expect(await screen.findByText('No se pudo conectar con el servidor')).toBeTruthy()
+    expect(await screen.findByText(RETRY_SAFE)).toBeTruthy()
     await press('Registrar abono', api, path, 2)
     await waitFor(() => expect(amount.value).toBe(''))
     fireEvent.change(amount, { target: { value: '10' } })
@@ -66,7 +68,7 @@ describe('llave de envío', () => {
     const { unmount } = renderApp(<App />, '/ordenes/nueva')
     await fillOrder()
     await press('Guardar orden', api, '/orders', 1)
-    expect(await screen.findByText('No se pudo conectar con el servidor')).toBeTruthy()
+    expect(await screen.findByText(RETRY_SAFE)).toBeTruthy()
     unmount()
     renderApp(<App />, '/ordenes/nueva')
     await screen.findByLabelText('Cliente')
@@ -97,7 +99,7 @@ describe('llave de envío', () => {
     renderApp(<App />, route)
     fireEvent.change(await screen.findByLabelText(label), { target: { value } })
     await press(button, api, path, 1)
-    expect(await screen.findByText('No se pudo conectar con el servidor')).toBeTruthy()
+    expect(await screen.findByText(RETRY_SAFE)).toBeTruthy()
     await press(button, api, path, 2)
     const [first, retry] = keysOf(api, path)
     expect(first).toMatch(/^[0-9a-f]{32}$/)
@@ -110,7 +112,7 @@ describe('llave de envío', () => {
     renderApp(<App />, '/clientes/1/estado-de-cuenta')
     fireEvent.change(await screen.findByLabelText('Monto'), { target: { value: '10' } })
     await press('Registrar abono', api, path, 1)
-    expect(await screen.findByText('No se pudo conectar con el servidor')).toBeTruthy()
+    expect(await screen.findByText(RETRY_SAFE)).toBeTruthy()
     await press('Registrar abono', api, path, 2)
     const [first, retry] = keysOf(api, path)
     expect(first).toMatch(/^[0-9a-f]{32}$/)

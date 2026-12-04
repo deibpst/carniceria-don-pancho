@@ -98,7 +98,7 @@ export default function OrdersPage() {
       )}
       {orders.isPending ? (
         <ListSkeleton />
-      ) : orders.isError ? (
+      ) : orders.isLoadingError ? (
         <LoadError error={orders.error} retry={() => void orders.refetch()} />
       ) : orders.data.length === 0 ? (
         <p className="muted">No hay órdenes en este rango.</p>

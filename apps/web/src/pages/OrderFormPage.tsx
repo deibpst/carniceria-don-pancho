@@ -277,7 +277,7 @@ export default function OrderFormPage() {
   const products = useProducts()
   const order = useOrder(orderId)
   const queries = orderId === undefined ? [customers, products] : [customers, products, order]
-  const failed = queries.find((q) => q.isError)
+  const failed = queries.find((q) => q.isLoadingError)
   const loading = queries.some((q) => q.isPending) && !failed
 
   return (

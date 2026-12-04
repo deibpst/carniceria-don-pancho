@@ -72,7 +72,7 @@ export default function StatementPage() {
       )}
       {statement.isPending ? (
         <ListSkeleton rows={4} />
-      ) : statement.isError ? (
+      ) : statement.isLoadingError ? (
         <LoadError error={statement.error} retry={() => void statement.refetch()} />
       ) : (
         <ul className="list">
@@ -134,7 +134,7 @@ export default function StatementPage() {
           </li>
         </ul>
       )}
-      {statement.isSuccess && (
+      {statement.data && (
         <>
           <h2>Abonos del periodo</h2>
           <ul className="list">

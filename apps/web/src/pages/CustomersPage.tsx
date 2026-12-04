@@ -39,7 +39,7 @@ export default function CustomersPage() {
       <FormError error={remove.error} />
       {customers.isPending ? (
         <ListSkeleton actions />
-      ) : customers.isError ? (
+      ) : customers.isLoadingError ? (
         <LoadError error={customers.error} retry={() => void customers.refetch()} />
       ) : customers.data.length === 0 ? (
         <p className="muted">{q ? 'Ningún cliente coincide.' : 'Aún no hay clientes.'}</p>
