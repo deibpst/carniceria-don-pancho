@@ -1,46 +1,58 @@
 import { Navigate, NavLink, Outlet } from 'react-router'
 import { useMe } from '../api/auth'
-import { logout, useToken } from '../auth/session'
-import ThemeToggle from './ThemeToggle'
+import { useToken } from '../auth/session'
+import { useIsWide } from '../lib/useIsWide'
+import SessionControls from './SessionControls'
 
 const link = ({ isActive }: { isActive: boolean }) => `button button-ghost${isActive ? ' is-active' : ''}`
+
+const sections = [
+  ['/ordenes', 'Órdenes'],
+  ['/clientes', 'Clientes'],
+  ['/productos', 'Productos'],
+  ['/cuenta', 'Cuenta'],
+] as const
 
 /** Marca visible solo en la cuenta de menudeo, para no confundir los dos perfiles. */
 function ProfileBadge() {
   return useMe().data?.profile === 'MENUDEO' ? <strong className="badge">Menudeo</strong> : null
 }
 
-/** Rutas protegidas: sin sesión → login. Barra de navegación y contenido. */
+/**
+ * Rutas protegidas: sin sesión → login. En la PC la barra va arriba; en pantalla angosta las secciones van en una barra
+ * inferior y sesión y tema pasan a "Cuenta".
+ */
 export default function AppShell() {
   const authenticated = useToken() !== null
+  const wide = useIsWide()
   if (!authenticated) return <Navigate to="/login" replace />
+
+  const nav = (
+    <nav className={wide ? 'nav' : 'tabbar'} aria-label="Principal">
+      {sections.map(([to, label]) => (
+        // La barra inferior se toca estando a media página: la sección nueva empieza arriba.
+        <NavLink key={to} to={to} className={link} onClick={wide ? undefined : () => window.scrollTo(0, 0)}>
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
 
   return (
     <>
       <header className="topbar">
         <ProfileBadge />
-        <nav className="nav" aria-label="Principal">
-          <NavLink to="/ordenes" className={link}>
-            Órdenes
-          </NavLink>
-          <NavLink to="/clientes" className={link}>
-            Clientes
-          </NavLink>
-          <NavLink to="/productos" className={link}>
-            Productos
-          </NavLink>
-          <NavLink to="/cuenta" className={link}>
-            Cuenta
-          </NavLink>
-        </nav>
-        <button className="button button-ghost" onClick={logout}>
-          Cerrar sesión
-        </button>
-        <ThemeToggle />
+        {wide && (
+          <>
+            {nav}
+            <SessionControls />
+          </>
+        )}
       </header>
       <main className="page">
         <Outlet />
       </main>
+      {!wide && nav}
     </>
   )
 }

@@ -33,6 +33,10 @@ Reglas decididas por el usuario (2026-11-15). Lo no definido está marcado
   manda `Idempotency-Key` y la API la aplica una sola vez. Una escritura nueva de
   ese tipo hace lo mismo.
 
+- Navegación en pantalla angosta (< 1024 px): barra inferior que se queda a la
+  vista; sesión y tema en "Cuenta". Es la **única excepción** a "sin elementos
+  superpuestos" (usuario, 2026-12-03).
+
 ## Estilos
 
 - Valores de diseño solo desde **tokens** (variables CSS): colores, espaciado,

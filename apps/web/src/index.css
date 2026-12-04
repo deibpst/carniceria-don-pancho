@@ -131,6 +131,38 @@ h2 {
   font-weight: var(--font-weight-bold);
 }
 
+/* Barra inferior (pantalla angosta). `sticky`, no `fixed`: ocupa su lugar al final y no tapa el último contenido. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.page {
+  flex: 1;
+  align-content: start;
+}
+.topbar:empty {
+  display: none;
+}
+.tabbar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+  background: var(--color-bg);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.tabbar .button {
+  flex: 1 1 auto;
+  padding: 0;
+  font-size: var(--font-size-sm);
+}
+/* Al enfocar un campo, el navegador no lo deja debajo de la barra. */
+html {
+  scroll-padding-bottom: calc(var(--control-height) + var(--space-5));
+}
+
 /* ── Pantallas: navegación, listados y filas ── */
 .nav {
   display: flex;

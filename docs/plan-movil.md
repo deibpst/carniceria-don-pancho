@@ -9,6 +9,7 @@
 | P77 | Se usa con conexión; no hay captura sin internet. |
 | P78 | Contra duplicados: advertir al cliente **y** proteger crear orden, abonos (de orden y general), llegada y ajuste manual de stock. |
 | P79 | Sin protección: alta de cliente, producto o animal (un repetido se ve en la lista) y notas. Editar, cancelar, anular y saldo inicial no duplican. |
+| P80 | En pantalla angosta (< 1024 px, corte de P42) las cuatro secciones van en una **barra inferior**; "Cerrar sesión" y el tema pasan a "Cuenta". En la PC no cambia. Excepción aceptada a "sin elementos superpuestos". |
 
 ## Cómo funciona la protección
 
