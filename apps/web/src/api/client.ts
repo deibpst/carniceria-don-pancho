@@ -40,16 +40,24 @@ class ConnectionError extends Error {
   }
 }
 
+/** Sin límite, con un servidor que no contesta el botón se queda en "Guardando…" y la carga en skeleton (P88). */
+const TIMEOUT_MS = 20_000
+
 /** Única puerta a la API: solo los módulos de src/api la usan, nunca los componentes. */
 export async function request<T>(path: string, schema: Schema<T>, opts: Options = {}): Promise<T> {
+  // `AbortController` y no `AbortSignal.timeout`: este último falta en navegadores viejos.
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
   try {
-    return await send(path, schema, opts)
+    return await send(path, schema, opts, abort.signal)
   } catch (e) {
     throw e instanceof ApiRequestError ? e : new ConnectionError(opts, e)
+  } finally {
+    clearTimeout(timer)
   }
 }
 
-async function send<T>(path: string, schema: Schema<T>, opts: Options): Promise<T> {
+async function send<T>(path: string, schema: Schema<T>, opts: Options, signal: AbortSignal): Promise<T> {
   const headers = new Headers()
   if (opts.body !== undefined) headers.set('content-type', 'application/json')
   if (opts.idempotencyKey) headers.set('idempotency-key', opts.idempotencyKey)
@@ -61,6 +69,7 @@ async function send<T>(path: string, schema: Schema<T>, opts: Options): Promise<
     method: opts.method ?? 'GET',
     headers,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    signal,
   })
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {

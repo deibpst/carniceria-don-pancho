@@ -35,8 +35,9 @@ Reglas decididas por el usuario (2026-11-15). Lo no definido está marcado
 
 - Navegación en pantalla angosta (< 1024 px): barra inferior que se queda a la
   vista; sesión y tema en "Cuenta". Es la **única excepción** a "sin elementos
-  superpuestos" (usuario, 2026-12-03). El aviso de actualización fallida va
-  dentro de ese mismo bloque, encima de la barra (P87).
+  superpuestos" (usuario, 2026-12-03). La excepción incluye el
+  aviso de actualización fallida, fijo abajo en todas las pantallas, PC incluida
+  (usuario, 2026-12-04, P87).
 
 ## Estilos
 

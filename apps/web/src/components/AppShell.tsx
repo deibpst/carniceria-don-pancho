@@ -50,17 +50,14 @@ export default function AppShell() {
           </>
         )}
       </header>
-      {wide && <StaleNotice />}
       <main className="page">
         <Outlet />
       </main>
-      {!wide && (
-        // El aviso va pegado a la barra inferior: se ve aunque se esté a media pantalla.
-        <div className="dock">
-          <StaleNotice />
-          {nav}
-        </div>
-      )}
+      {/* Pegado abajo: el aviso se ve aunque se esté a media pantalla; en pantalla angosta va sobre la barra. */}
+      <div className="dock">
+        <StaleNotice />
+        {!wide && nav}
+      </div>
     </>
   )
 }

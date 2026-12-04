@@ -52,6 +52,27 @@ describe('actualización fallida con datos ya en pantalla', () => {
     expect(field.value).toBe(value)
   })
 
+  it.each([
+    ['pantalla angosta', false],
+    ['PC', true],
+  ])('%s: el aviso va fijo abajo, una sola vez', async (_name, wide) => {
+    const narrow = window.matchMedia
+    if (wide) window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      const server = api()
+      renderApp(<App />, '/ordenes/3')
+      await screen.findByLabelText('Monto')
+      server.cut(true)
+      leaveAndReturn()
+      const notice = await screen.findByText(NOTICE)
+      expect(notice.closest('.dock')).not.toBeNull()
+      expect(screen.getAllByText(NOTICE)).toHaveLength(1)
+      expect(document.querySelector('main')!.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      window.matchMedia = narrow
+    }
+  })
+
   it('si la pantalla nunca cargó, sigue el error completo con Reintentar y sin el aviso', async () => {
     api().cut(true)
     renderApp(<App />, '/ordenes/3')

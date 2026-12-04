@@ -16,7 +16,8 @@
 | P84 | Los montos se muestran con separador de miles en **todas** las pantallas, PC incluida (solo presentación). Los campos de captura y los mensajes de error del servidor van sin separador. |
 | P85 | En pantalla angosta, la casilla "Se cuenta por pieza" es grande, va junto al texto y todo el renglón se puede tocar. |
 | P86 | Sin respuesta al guardar, el mensaje dice qué hacer (todas las pantallas, PC incluida): en las escrituras protegidas (P78), "guarda otra vez, no se duplicará" sin salir de la pantalla; en las demás, "revisa si ya quedó registrado". Al cargar y al entrar queda el mensaje genérico. |
-| P87 | Si falla la actualización de datos que ya están en pantalla, la pantalla se conserva (con lo capturado) y sale un aviso con "Reintentar": pegado a la barra inferior en pantalla angosta, arriba en la PC. El error a pantalla completa queda para lo que nunca cargó. |
+| P87 | Si falla la actualización de datos que ya están en pantalla, la pantalla se conserva (con lo capturado) y sale un aviso con "Reintentar": fijo abajo (en pantalla angosta, sobre la barra inferior; en la PC también abajo). El error a pantalla completa queda para lo que nunca cargó. |
+| P88 | Toda petición se corta a los **20 s** sin respuesta: al guardar sale el mensaje de P86 y al cargar el error con "Reintentar". |
 
 ## Cómo funciona la protección
 
