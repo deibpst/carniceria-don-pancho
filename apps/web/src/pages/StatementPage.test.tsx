@@ -171,3 +171,35 @@ describe('estado de cuenta', () => {
     expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull()
   })
 })
+
+describe('estado de cuenta: ir a registrar abono', () => {
+  const jump = { name: 'Ir a registrar abono' }
+  const narrow = window.matchMedia
+  afterEach(() => void (window.matchMedia = narrow))
+  const open = (balance: string) => {
+    stubApi({ ...baseRoutes, 'GET /customers/1/statement': [200, { ...statementA, balance }] })
+    renderApp(<App />, route)
+  }
+
+  it('en pantalla angosta hay un botón arriba que lleva a "Monto", con el saldo del cliente junto al formulario', async () => {
+    open('12345.60')
+    const button = await screen.findByRole('button', jump)
+    expect(button.compareDocumentPosition(screen.getByRole('heading', { name: 'Abonos del periodo' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    fireEvent.click(button)
+    expect(document.activeElement).toBe(screen.getByLabelText('Monto'))
+    expect(screen.getByLabelText('Monto').closest('form')!.previousElementSibling?.textContent).toBe('Pendiente $12,345.60')
+  })
+
+  it('sin saldo no se ofrece', async () => {
+    open('0.00')
+    await screen.findByText('Saldo pendiente total')
+    expect(screen.queryByRole('button', jump)).toBeNull()
+  })
+
+  it('en la PC no se agrega', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    open('260.00')
+    await screen.findByLabelText('Monto')
+    expect(screen.queryByRole('button', jump)).toBeNull()
+  })
+})

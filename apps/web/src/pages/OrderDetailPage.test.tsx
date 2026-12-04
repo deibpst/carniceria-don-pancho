@@ -199,3 +199,41 @@ describe('OrderDetailPage: productos por pieza', () => {
   })
 
 })
+
+describe('OrderDetailPage: ir a registrar abono', () => {
+  const jump = { name: 'Ir a registrar abono' }
+  const narrow = window.matchMedia
+  afterEach(() => void (window.matchMedia = narrow))
+
+  it('en pantalla angosta hay un botón arriba que lleva al campo Monto', async () => {
+    renderDetail()
+    const button = await screen.findByRole('button', jump)
+    expect(button.textContent).toBe('Registrar abono')
+    expect(button.compareDocumentPosition(screen.getByRole('heading', { name: 'Abonos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    fireEvent.click(button)
+    expect(document.activeElement).toBe(screen.getByLabelText('Monto'))
+  })
+
+  it('junto al formulario repite el pendiente, que tras el salto queda fuera de la vista', async () => {
+    renderDetail()
+    const form = (await screen.findByLabelText('Monto')).closest('form')!
+    expect(form.previousElementSibling?.textContent).toBe('Pendiente $260.00')
+  })
+
+  it.each([
+    ['sin saldo pendiente', { ...orderA, paid: '360.00', pending: '0.00' }],
+    ['cancelada', { ...orderA, status: 'CANCELADA' as const }],
+  ])('orden %s: no se ofrece', async (_name, order) => {
+    renderDetail({ ...baseRoutes, 'GET /orders/3': [200, order] })
+    await screen.findByText('Fiesta')
+    expect(screen.queryByRole('button', jump)).toBeNull()
+  })
+
+  it('en la PC no se agrega', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    renderDetail()
+    const form = (await screen.findByLabelText('Monto')).closest('form')!
+    expect(screen.queryByRole('button', jump)).toBeNull()
+    expect(form.previousElementSibling?.textContent).not.toContain('Pendiente')
+  })
+})

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAddCustomerPayment, useStatement } from '../api/statement'
 import LoadError from '../components/LoadError'
-import PaymentForm from '../components/PaymentForm'
+import PaymentForm, { PaymentJumpButton } from '../components/PaymentForm'
 import SelectField from '../components/SelectField'
 import { ListSkeleton } from '../components/Skeleton'
 import WhatsAppIcon from '../components/WhatsAppIcon'
@@ -13,11 +13,13 @@ import { formatDateTime } from '../lib/dates'
 import { periodLabelText, qtyLabel } from '../lib/labels'
 import { formatDay, moneyGrouped, paymentTarget, periodLabel, whatsappUrl } from '../lib/statement'
 import { downloadStatementPdf } from '../lib/statementPdf'
+import { useIsWide } from '../lib/useIsWide'
 import OpeningBalanceSection from './OpeningBalanceSection'
 
 /** Vista previa, Descargar PDF, WhatsApp, abono general y saldo inicial. */
 export default function StatementPage() {
   const id = Number(useParams().id)
+  const wide = useIsWide()
   const [period, setPeriod] = useState<Period>('month')
   const statement = useStatement(id, period)
   const addPayment = useAddCustomerPayment()
@@ -31,6 +33,7 @@ export default function StatementPage() {
         <Link className="button button-ghost" to="/clientes">
           Volver a clientes
         </Link>
+        {!wide && Number(statement.data?.balance) > 0 && <PaymentJumpButton />}
         <SelectField label="Periodo" value={period} onChange={(e) => setPeriod(periodSchema.parse(e.target.value))}>
           {Object.entries(periodLabelText).map(([value, label]) => (
             <option key={value} value={value}>
@@ -165,6 +168,7 @@ export default function StatementPage() {
             <>
               <h2>Registrar abono</h2>
               <PaymentForm
+                pending={moneyGrouped(statement.data.balance)}
                 submit={(input, onSuccess) => addPayment.mutate({ customerId: id, ...input }, { onSuccess })}
                 isPending={addPayment.isPending}
                 error={addPayment.error}

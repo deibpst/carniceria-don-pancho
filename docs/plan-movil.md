@@ -11,6 +11,7 @@
 | P79 | Sin protección: alta de cliente, producto o animal (un repetido se ve en la lista) y notas. Editar, cancelar, anular y saldo inicial no duplican. |
 | P80 | En pantalla angosta (< 1024 px, corte de P42) las cuatro secciones van en una **barra inferior**; "Cerrar sesión" y el tema pasan a "Cuenta". En la PC no cambia. Excepción aceptada a "sin elementos superpuestos". |
 | P81 | En pantalla angosta, Órdenes muestra "Nueva orden" arriba y los filtros plegados; la línea plegada dice todo lo que está filtrando. |
+| P82 | En pantalla angosta, el detalle de una orden activa con saldo y el estado de cuenta con saldo tienen arriba un botón "Registrar abono" que lleva al campo "Monto"; junto al formulario se repite el pendiente. |
 
 ## Cómo funciona la protección
 
